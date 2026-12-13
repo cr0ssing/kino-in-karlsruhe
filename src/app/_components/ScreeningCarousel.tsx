@@ -17,7 +17,7 @@
  * along with kino-in-karlsruhe. If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Carousel, CarouselSlide } from "@mantine/carousel";
 import { ActionIcon, Card, CardSection, Center, Flex, lighten, Loader, LoadingOverlay, Stack, Text, Tooltip } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
@@ -125,14 +125,21 @@ export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated,
     }
   }, [hasNextPage, embla, fetchNextPage, screeningsByDay.length, syncControls]);
 
+  // Only jump back to the first day when a different movie is shown. This must not depend on
+  // `syncControls`, which changes whenever more days are loaded and would reset the scroll position.
+  const syncControlsRef = useRef(syncControls);
+  useEffect(() => {
+    syncControlsRef.current = syncControls;
+  }, [syncControls]);
+
   useEffect(() => {
     if (embla) {
       embla.scrollTo(0);
       requestAnimationFrame(() => {
-        syncControls(0, embla);
+        syncControlsRef.current(0, embla);
       });
     }
-  }, [embla, movieId, syncControls]);
+  }, [embla, movieId]);
 
   useEffect(() => {
     if (embla) {
