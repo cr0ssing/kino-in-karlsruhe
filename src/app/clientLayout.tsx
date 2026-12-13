@@ -36,10 +36,13 @@ const theme = mergeMantineTheme(
 const cssVariablesResolver = () => ({
   variables: {},
   light: {
+    // background behind the status bar of the PWA on iOS, its text is always white
+    "--status-bar-color": "var(--mantine-color-dark-7)",
     "--mantine-color-timetable-border": timetableBorderColors.light,
     "--mantine-color-timetable-today": timetableTodayColors.light
   },
   dark: {
+    "--status-bar-color": "var(--mantine-color-body)",
     "--mantine-color-timetable-border": timetableBorderColors.dark,
     "--mantine-color-timetable-today": timetableTodayColors.dark
   },

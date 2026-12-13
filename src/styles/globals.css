@@ -46,3 +46,9 @@
     font-size: 16px !important;
   }
 }
+
+/* the page extends below the status bar and the notch (viewport-fit=cover), keep the content clear of them in landscape */
+body {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}

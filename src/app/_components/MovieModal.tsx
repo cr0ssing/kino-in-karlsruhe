@@ -30,6 +30,7 @@ import { api } from "~/trpc/react";
 import { MoviePosterImage } from "./MoviePoster";
 import { ViewportSize, ViewportSizeContext } from "./ViewportSizeContext";
 import ScreeningCarousel from "./ScreeningCarousel";
+import { useSafeAreaInsetTop } from "./useSafeAreaInsetTop";
 
 
 const headerHeight = 130;
@@ -59,14 +60,21 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
   const [carouselHeight, setCarouselHeight] = useState(0);
   const [scrollContainer, setScrollContainer] = useState<HTMLDivElement | null>(null);
 
+  const fullScreen = viewportWidth < 600;
+  // The fullscreen modal extends below the status bar of the PWA on iOS. The backdrop fills that area,
+  // everything else is moved below it.
+  const safeAreaInsetTop = useSafeAreaInsetTop();
+  const statusBarHeight = fullScreen ? safeAreaInsetTop : 0;
+  const contentTop = stickyTop + statusBarHeight;
+
   // The title block (badges, title and divider) is aligned to the bottom of the header and grows with
   // long titles that wrap. The header sticks so that the badges end up next to the close button.
   const { ref: titleRef, height: titleHeight } = useElementSize();
   // the padding makes sure the stuck header also covers the area above the badges
   // without a backdrop there's no space reserved for it above the title
   const hasBackdrop = !!movie?.backdropUrl;
-  const headerBlockHeight = Math.max(hasBackdrop ? headerHeight : 0, titleHeight + stickyTop);
-  const headerStickyTop = stickyTop - (headerBlockHeight - titleHeight);
+  const headerBlockHeight = Math.max(hasBackdrop ? headerHeight + statusBarHeight : 0, titleHeight + contentTop);
+  const headerStickyTop = contentTop - (headerBlockHeight - titleHeight);
   const stickyHeaderBottom = headerStickyTop + headerBlockHeight;
   // the header gets an opaque background once the screenings reach it, so they don't show through it
   const headerRef = useRef<HTMLDivElement>(null);
@@ -85,7 +93,7 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
       opened={movie !== null}
       onClose={close}
       centered
-      fullScreen={viewportWidth < 600}
+      fullScreen={fullScreen}
       removeScrollProps={{
         allowPinchZoom: true
       }}
@@ -109,8 +117,8 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
           pos="sticky"
           top={0}
           w="100%"
-          h={topOffeset}
-          mb={-topOffeset}
+          h={topOffeset + statusBarHeight}
+          mb={-(topOffeset + statusBarHeight)}
           bg={movie.tmdbId === null
             ? `url(${movie.backdropUrl})`
             : `url(https://image.tmdb.org/t/p/w1920_and_h800_multi_faces${movie.backdropUrl})`}
@@ -128,11 +136,11 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
           />}
           <Overlay
             gradient={"linear-gradient(0deg, var(--mantine-color-body) 13%, rgba(0, 0, 0, 0) 100%)"}
-            h={headerHeight + 20}
+            h={headerHeight + 20 + statusBarHeight}
             style={{
               zIndex: 0,
             }} />
-          <Box h={getHeight()} pos="absolute" top={topOffeset}
+          <Box h={getHeight()} pos="absolute" top={topOffeset + statusBarHeight}
             w="100%"
             bg="var(--mantine-color-body)" />
         </Box>
@@ -158,7 +166,7 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
               mb={hasBackdrop ? undefined : -(closeButtonSize + closeButtonGap)}
               justify="end"
               pos="sticky"
-              top={stickyTop}
+              top={contentTop}
               style={{ zIndex: 3 }}
             >
               <CloseButton aria-label="Schließen" c="bright" onClick={close} />
@@ -166,12 +174,21 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
             <Group
               ref={headerRef}
               align="end"
-              pt={stickyTop}
-              mih={hasBackdrop ? headerHeight : undefined}
+              pt={contentTop}
+              mih={hasBackdrop ? headerHeight + statusBarHeight : undefined}
               pos="sticky"
               top={headerStickyTop}
-              bg={headerOpaque || scrollY >= headerHeight ? "var(--mantine-color-body)" : "transparent"}
-              style={{ zIndex: 2, transition: "background-color 150ms ease" }}
+              style={{
+                zIndex: 2,
+                transition: "background-color 150ms ease",
+                backgroundColor: headerOpaque || scrollY >= headerHeight ? "var(--mantine-color-body)" : "transparent",
+                // covers the status bar once the backdrop is hidden (the header's top is above the modal when stuck)
+                ...((headerOpaque || scrollY >= headerHeight || !hasBackdrop) && {
+                  backgroundImage: "linear-gradient(var(--status-bar-color), var(--status-bar-color))",
+                  backgroundSize: `100% ${statusBarHeight - headerStickyTop}px`,
+                  backgroundRepeat: "no-repeat",
+                }),
+              }}
             >
               <Stack ref={titleRef} flex={1} gap={2}>
                 <Stack ml="md" gap={6}>

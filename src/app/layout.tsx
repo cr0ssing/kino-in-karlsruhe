@@ -23,7 +23,7 @@ import "@mantine/dates/styles.css";
 import '@mantine/carousel/styles.css';
 
 import { GeistSans } from "geist/font/sans";
-import { type Metadata } from "next";
+import { type Metadata, type Viewport } from "next";
 import { ColorSchemeScript, mantineHtmlProps } from "@mantine/core";
 import "dayjs/locale/de";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
@@ -37,6 +37,14 @@ export const metadata: Metadata = {
   description: "Ein Kalender zum Anzeigen aller Vorführungen von Kinos in Karlsruhe",
 };
 
+// lets the page extend below the status bar (together with the translucent status bar style below),
+// elements at the top are kept clear of it with `env(safe-area-inset-top)`
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
@@ -45,6 +53,8 @@ export default function RootLayout({
     <html lang="en" className={`${GeistSans.variable}`} {...mantineHtmlProps}>
       <head>
         <meta name="apple-mobile-web-app-title" content="Kino in Ka" />
+        {/* status bar text is always white, see --status-bar-color */}
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <ColorSchemeScript defaultColorScheme="auto" />
       </head>
       <body>
