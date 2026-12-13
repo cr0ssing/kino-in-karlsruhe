@@ -19,9 +19,9 @@
 
 "use client";
 
-import { use, useEffect, useMemo, useState } from "react";
+import { use, useCallback, useEffect, useMemo, useState } from "react";
 import { Box, Button, Group, Image, Stack, Switch, Title, Transition, ActionIcon, Tooltip } from "@mantine/core";
-import { useDisclosure, useViewportSize } from "@mantine/hooks";
+import { useDisclosure } from "@mantine/hooks";
 import type { Cinema, Movie, Screening } from "~/../prisma/generated/prisma/client";
 import PullToRefresh from 'pulltorefreshjs';
 import dayjs from "dayjs";
@@ -32,11 +32,12 @@ import { useQueryState, parseAsBoolean, createParser, parseAsArrayOf, parseAsInt
 
 import { useToggle } from "../useToggle";
 import ScreeningTimetable from "./ScreeningTimetable";
+import type { TimetableScreening } from "./timetableLayout";
 import MovieCarousel from "./MovieCarousel";
 import MovieGrid from "./MovieGrid";
 import MovieSearchInput from "./MovieSearchInput";
 import FilterButton from "./FilterButton";
-import { getViewportSize, ViewportSize, ViewportSizeContext } from "./ViewportSizeContext";
+import { getViewportSize, useViewportWidth, ViewportSize, ViewportSizeContext } from "./ViewportSizeContext";
 import pullToRefreshStyles from "./pulltorefreshStyles";
 import MovieModal from "./MovieModal";
 
@@ -85,9 +86,12 @@ export default function TimetablePage({ screenings: screeningsPromise, weekOffse
 
   const screenings = use(screeningsPromise);
 
-  const filteredByNewScreenings = useMemo(() => screenings.filter(s => !showNewMovies
-    || s.movie.releaseDate && dayjs(startOfWeek).diff(dayjs(s.movie.releaseDate), "days") < 4),
-    [screenings, showNewMovies, startOfWeek]);
+  const isShownAsNew = useCallback((screening: TimetableScreening, weekStart: Date) => !showNewMovies
+    || !!screening.movie.releaseDate && dayjs(weekStart).diff(dayjs(screening.movie.releaseDate), "days") < 4,
+    [showNewMovies]);
+
+  const filteredByNewScreenings = useMemo(() => screenings.filter(s => isShownAsNew(s, startOfWeek)),
+    [screenings, isShownAsNew, startOfWeek]);
 
   const uniqueMovies = useMemo(() => Array.from(
     new Map(filteredByNewScreenings
@@ -105,6 +109,13 @@ export default function TimetablePage({ screenings: screeningsPromise, weekOffse
   const filteredScreenings = useMemo(() => filteredByNewScreenings.filter(s => filteredMovies.includes(s.movieId)),
     [filteredByNewScreenings, filteredMovies]);
 
+  // The adjacent weeks are previewed while swiping. A movie selection is kept when changing the
+  // week, otherwise all of their movies are shown.
+  const allMoviesShown = filteredMovies.length === uniqueMovies.length;
+  const matchesMovieFilters = useCallback((screening: TimetableScreening, weekStart: Date) =>
+    isShownAsNew(screening, weekStart) && (allMoviesShown || filteredMovies.includes(screening.movieId)),
+    [isShownAsNew, allMoviesShown, filteredMovies]);
+
   const movieSearch = <MovieSearchInput movies={uniqueMovies} scrollToIndex={setSearchIndex} />;
   const newSwitch = <Switch
     checked={showNewMovies}
@@ -114,7 +125,7 @@ export default function TimetablePage({ screenings: screeningsPromise, weekOffse
 
   const [showFilters, { toggle: toggleFilters }] = useDisclosure(false);
 
-  const { width: viewportWidth } = useViewportSize();
+  const viewportWidth = useViewportWidth();
   const viewportSize = getViewportSize(viewportWidth);
 
   const moviesById = useMemo(() => new Map(uniqueMovies.map(movie => [movie.id, movie])), [uniqueMovies]);
@@ -191,6 +202,7 @@ export default function TimetablePage({ screenings: screeningsPromise, weekOffse
           </Group>
           <ScreeningTimetable
             screenings={filteredScreenings}
+            matchesMovieFilters={matchesMovieFilters}
             isCurrentWeek={isCurrentWeek}
             weekOffset={weekOffset}
             startOfWeek={startOfWeek}

@@ -19,217 +19,88 @@
 
 "use client";
 
-import { type Dispatch, type SetStateAction, useCallback, useContext, useEffect, useMemo } from 'react';
+import { type Dispatch, type SetStateAction, useCallback, useContext, useEffect, useLayoutEffect, useMemo } from 'react';
 import { Box, Button, Center, Chip, Group, Loader, Stack, Text } from '@mantine/core';
-import type { Screening, Movie, Cinema } from '~/../prisma/generated/prisma/client';
+import { useMediaQuery } from '@mantine/hooks';
+import type { Cinema } from '~/../prisma/generated/prisma/client';
 import dayjs from "dayjs";
 import minmax from "dayjs/plugin/minMax";
+import { useRouter } from "next/navigation";
 import { useQueryState, createParser, parseAsArrayOf, parseAsInteger } from "nuqs";
 
+import { api } from "~/trpc/react";
 import { useToggle } from "../useToggle";
-import type { CombinedScreening } from "./types";
 import TimetableHeader from "./TimetableHeader";
 import TimetableColumn from "./TimetableColumn";
 import CinemaCombobox from "./CinemaCombobox";
+import { SwipePanels, useSwipe, type SwipeDirection } from "./SwipePanels";
 import { ViewportSize, ViewportSizeContext } from "./ViewportSizeContext";
 import { useWeekNavigation } from "./useWeekNavigation";
+import { groupScreeningsByWeekday, type ScreeningsByWeekday, type TimetableScreening } from "./timetableLayout";
 
 dayjs.extend(minmax);
 
 interface ScreeningTimetableProps {
-  screenings: Array<Screening & { movie: Movie, cinema: Cinema }>;
+  screenings: TimetableScreening[];
+  /** Applies the movie filters to screenings of the given week, used for the adjacent weeks */
+  matchesMovieFilters: (screening: TimetableScreening, startOfWeek: Date) => boolean;
   isCurrentWeek: boolean;
   weekOffset: number;
   startOfWeek: Date;
   endOfWeek: Date;
 }
 
+/** Days and screenings shown side by side, either a whole week or a single day */
+type TimetablePanel = {
+  startOfWeek: Date;
+  /** Monday-based indices of the shown days */
+  days: number[];
+  /** `undefined` while the screenings are loading */
+  screenings: ScreeningsByWeekday | undefined;
+  selectedDay: number;
+};
+
 const START_HOUR = 9;
 const END_HOUR = 24;
 const HOUR_HEIGHT = 152;
+const WEEKDAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+const ALL_DAYS = WEEKDAYS.map((_, i) => i);
+const BORDER = `1px solid var(--mantine-color-timetable-border)`;
+/** Adjacent panels can't be interacted with, so their arrows only need to look like the real ones */
+const PREVIEW_HREF = "#";
+const ADJACENT_WEEK_STALE_TIME = 5 * 60 * 1000;
 
-// group screenings by time slots and assign column positions
-function assignScreeningColumns(screenings: CombinedScreening[]) {
-  if (screenings.length === 0) return [];
+/**
+ * Set when swiping to another week. The weeks' time labels may start at different hours, so the
+ * timetable of the new week scrolls by the difference to keep the same time in view.
+ */
+let swipedFromWeek: { targetWeekOffset: number, startHour: number } | null = null;
 
-  // Sort screenings by start time
-  const sortedScreenings = [...screenings].sort((a, b) =>
-    a.startTime.getTime() - b.startTime.getTime()
-  );
-
-  // Calculate the time range each screening occupies (in minutes from midnight)
-  const screeningRanges = sortedScreenings.map(screening => {
-    const startMinutes = screening.startTime.getHours() * 60 + screening.startTime.getMinutes();
-    // Use a fixed duration of 15 minutes for layout purposes
-    const endMinutes = startMinutes + 15;
-
-    return {
-      screening,
-      startMinutes,
-      endMinutes,
-      columnIndex: -1, // Will be assigned later
-      totalColumns: 1, // Will be updated later
-      columnSpan: 1    // Will be updated later
-    };
-  });
-
-  // Define the type for a screening range
-  type ScreeningRange = typeof screeningRanges[number];
-
-  // Group screenings that overlap in time
-  const overlapGroups: ScreeningRange[][] = [];
-
-  // For each screening, find or create an overlap group
-  screeningRanges.forEach(current => {
-    // Check if this screening overlaps with any existing group
-    let foundGroup = false;
-
-    for (const group of overlapGroups) {
-      // Check if current screening overlaps with any screening in this group
-      const overlapsWithGroup = group.some(existing =>
-        // Check for overlap: not (current ends before existing starts OR current starts after existing ends)
-        !(current.endMinutes <= existing.startMinutes || current.startMinutes >= existing.endMinutes)
-      );
-
-      if (overlapsWithGroup) {
-        // Add to this group
-        group.push(current);
-        foundGroup = true;
-        break;
-      }
-    }
-
-    // If no overlapping group found, create a new one
-    if (!foundGroup) {
-      overlapGroups.push([current]);
-    }
-  });
-
-  // Merge groups that share screenings
-  let merged = true;
-  while (merged) {
-    merged = false;
-
-    for (let i = 0; i < overlapGroups.length; i++) {
-      for (let j = i + 1; j < overlapGroups.length; j++) {
-        // Check if groups share any screenings
-        const groupI = overlapGroups[i] ?? [];
-        const groupJ = overlapGroups[j] ?? [];
-
-        const sharesScreenings = groupI.some(screeningI =>
-          groupJ.some(screeningJ =>
-            screeningI.screening.id === screeningJ.screening.id
-          )
-        );
-
-        if (sharesScreenings) {
-          // Merge groups
-          const mergedGroup = [...groupI];
-
-          // Add screenings from groupJ that aren't already in mergedGroup
-          groupJ.forEach(screeningJ => {
-            if (!mergedGroup.some(s => s.screening.id === screeningJ.screening.id)) {
-              mergedGroup.push(screeningJ);
-            }
-          });
-
-          // Replace groupI with mergedGroup and remove groupJ
-          overlapGroups[i] = mergedGroup;
-          overlapGroups.splice(j, 1);
-
-          merged = true;
-          break;
-        }
-      }
-
-      if (merged) break;
-    }
-  }
-
-  // For each group, assign column indices
-  overlapGroups.forEach(group => {
-    // Create columns for this group
-    const columns: ScreeningRange[][] = [];
-
-    // Sort by start time within the group
-    group.sort((a, b) => a.startMinutes - b.startMinutes);
-
-    // Assign columns within this group
-    group.forEach(current => {
-      let placed = false;
-
-      // Try to place in an existing column
-      for (let colIndex = 0; colIndex < columns.length; colIndex++) {
-        const column = columns[colIndex] ?? [];
-
-        // Check if the current screening overlaps with any screening in this column
-        const hasOverlap = column.some(existing =>
-          !(current.endMinutes <= existing.startMinutes || current.startMinutes >= existing.endMinutes)
-        );
-
-        if (!hasOverlap) {
-          // No overlap, we can place it in this column
-          current.columnIndex = colIndex;
-          column.push(current);
-          placed = true;
-          break;
-        }
-      }
-
-      // If not placed in any existing column, create a new column
-      if (!placed) {
-        current.columnIndex = columns.length;
-        columns.push([current]);
-      }
-    });
-
-    // Set totalColumns for all screenings in this group
-    const totalColumns = columns.length;
-
-    // Optimize column spans - allow screenings to span multiple columns when possible
-    group.forEach(item => {
-      // Start with the basic column assignment
-      item.totalColumns = totalColumns;
-      const startCol = item.columnIndex;
-
-      // Calculate how many columns this screening could potentially span
-      let maxSpan = 1;
-
-      // Check each column to the right to see if we can span it
-      for (let colIndex = startCol + 1; colIndex < totalColumns; colIndex++) {
-        const column = columns[colIndex] ?? [];
-
-        // Check if spanning to this column would create an overlap
-        const wouldOverlap = column.some(existing =>
-          !(item.endMinutes <= existing.startMinutes || item.startMinutes >= existing.endMinutes)
-        );
-
-        if (wouldOverlap) {
-          break; // Stop at first overlap
-        }
-
-        maxSpan++;
-      }
-
-      // Store the column span information
-      item.columnSpan = maxSpan;
-    });
-  });
-
-  // Map back to the original screenings with column information
-  return sortedScreenings.map(screening => {
-    const screeningWithRange = screeningRanges.find(s => s.screening.id === screening.id)!;
-
-    return {
-      ...screening,
-      columnIndex: screeningWithRange.columnIndex,
-      totalColumns: screeningWithRange.totalColumns,
-      columnSpan: screeningWithRange.columnSpan ?? 1
-    };
-  });
+/**
+ * Loads the screenings of the week before or after the given one, which are revealed while
+ * swiping on touch devices.
+ */
+function useAdjacentWeek(
+  direction: SwipeDirection,
+  startOfWeek: Date,
+  endOfWeek: Date,
+  enabled: boolean,
+  filter: (screening: TimetableScreening, startOfWeek: Date) => boolean,
+) {
+  const offset = direction === "previous" ? -1 : 1;
+  const adjacentStartOfWeek = useMemo(() => dayjs(startOfWeek).add(offset, "week").toDate(), [startOfWeek, offset]);
+  const adjacentEndOfWeek = useMemo(() => dayjs(endOfWeek).add(offset, "week").toDate(), [endOfWeek, offset]);
+  const { data } = api.screening.getAll.useQuery(
+    { dateFrom: adjacentStartOfWeek, dateTo: adjacentEndOfWeek },
+    { enabled, staleTime: ADJACENT_WEEK_STALE_TIME });
+  const screenings = useMemo(
+    () => data && groupScreeningsByWeekday(data.filter(s => filter(s, adjacentStartOfWeek))),
+    [data, filter, adjacentStartOfWeek]);
+  return { startOfWeek: adjacentStartOfWeek, screenings };
 }
 
-export default function ScreeningTimetable({ screenings, isCurrentWeek, weekOffset, startOfWeek, endOfWeek }: ScreeningTimetableProps) {
+export default function ScreeningTimetable({ screenings, matchesMovieFilters, isCurrentWeek, weekOffset, startOfWeek, endOfWeek }: ScreeningTimetableProps) {
+  const router = useRouter();
   const cinemas = useMemo(() => new Map<number, Cinema>(screenings.map(s => [s.cinemaId, s.cinema])), [screenings]);
   const startHour = useMemo(() => Math.min(START_HOUR, screenings.reduce((min, s) => Math.min(min, s.startTime.getHours()), 24)), [screenings]);
 
@@ -241,51 +112,23 @@ export default function ScreeningTimetable({ screenings, isCurrentWeek, weekOffs
     setAllCinemas(Array.from(cinemas.keys()));
   }, [cinemas, setAllCinemas]);
 
-  const combined = new Map<string, CombinedScreening>();
-  screenings.filter(s => cinemaFilter.includes(s.cinemaId)).forEach((screening) => {
-    const key = `${screening.movieId}-${screening.startTime.getTime()}`;
-    if (!combined.has(key)) {
-      combined.set(key, {
-        ...screening,
-        cinemas: [{ name: screening.cinema.name, color: screening.cinema.color, address: screening.cinema.address, properties: screening.properties }],
-        columnIndex: 0,
-        totalColumns: 1
-      });
-    } else {
-      const existing = combined.get(key)!;
-      existing.cinemas.push({ name: screening.cinema.name, color: screening.cinema.color, address: screening.cinema.address, properties: screening.properties });
+  useLayoutEffect(() => {
+    if (swipedFromWeek?.targetWeekOffset === weekOffset) {
+      window.scrollBy(0, (swipedFromWeek.startHour - startHour) * HOUR_HEIGHT);
     }
+    swipedFromWeek = null;
+  }, [weekOffset, startHour]);
 
-    return Array.from(combined.values());
-  });
-
-  const combinedScreenings = Array.from(combined.values());
-
-  // Modify the grouping logic to use combined screenings with column information
-  const groupedByWeekday = combinedScreenings.reduce((acc, screening) => {
-    const weekday = screening.startTime.getDay();
-    const mondayBasedDay = weekday === 0 ? 6 : weekday - 1;
-
-    acc[mondayBasedDay] ??= [];
-
-    acc[mondayBasedDay].push(screening);
-    return acc;
-  }, {} as Record<number, typeof combinedScreenings>);
-
-  // Assign columns for each day's screenings
-  Object.keys(groupedByWeekday).forEach(day => {
-    groupedByWeekday[Number(day)] = assignScreeningColumns(groupedByWeekday[Number(day)]!);
-  });
+  const groupedByWeekday = useMemo(
+    () => groupScreeningsByWeekday(screenings.filter(s => cinemaFilter.includes(s.cinemaId))),
+    [screenings, cinemaFilter]);
 
   const viewportSize = useContext(ViewportSizeContext);
 
-  // Weekday headers  
+  // Weekday headers
   const isMobile = viewportSize && viewportSize < ViewportSize.tight;
   const isSmall = viewportSize && viewportSize === ViewportSize.small;
-  const weekdays = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag']
-    .map(day => isSmall || viewportSize === ViewportSize.normal || viewportSize === ViewportSize.tight ? day.substring(0, 2) : day)
-    .map((day, i) => day + ", " + dayjs(startOfWeek).add(i, 'day').format('DD.MM.'));
-  const curDate = isCurrentWeek ? weekdays[new Date().getDay() === 0 ? 6 : new Date().getDay() - 1]! : "-1";
+  const abbreviateWeekdays = viewportSize === ViewportSize.small || viewportSize === ViewportSize.normal || viewportSize === ViewportSize.tight;
 
   const timeLabels = Array.from(
     { length: END_HOUR - startHour },
@@ -312,16 +155,114 @@ export default function ScreeningTimetable({ screenings, isCurrentWeek, weekOffs
     void setSelectedDayQuery(nextSelectedDay);
   }, [selectedDay, setSelectedDayQuery]);
 
-  // Filter weekdays based on selection
-  const displayedWeekdays = selectedDay === -1
-    ? weekdays
-    : [weekdays[selectedDay]!];
-  const curDateIndex = displayedWeekdays.indexOf(curDate);
+  const isWeekView = selectedDay === -1;
 
   // On Monday/Sunday the day arrows switch to the previous/next week instead of wrapping around
   const { enabledPreviousWeek, enabledNextWeek, weekHref } = useWeekNavigation(weekOffset, startOfWeek, endOfWeek);
   const previousWeekHref = enabledPreviousWeek ? weekHref("previous", 6) : null;
   const nextWeekHref = enabledNextWeek ? weekHref("next", 0) : null;
+
+  // Swiping reveals the adjacent days, which may be in the adjacent weeks. Those are only loaded
+  // on touch devices when they can be swiped to.
+  const isTouchDevice = useMediaQuery("(any-pointer: coarse)");
+  const allCinemasShown = cinemaFilter.length === cinemas.size;
+  const adjacentWeekFilter = useCallback((screening: TimetableScreening, weekStart: Date) =>
+    (allCinemasShown || cinemaFilter.includes(screening.cinemaId))
+    && matchesMovieFilters(screening, weekStart)
+    // the time labels are those of the current week
+    && screening.startTime.getHours() >= startHour,
+  [allCinemasShown, cinemaFilter, matchesMovieFilters, startHour]);
+  const previousWeek = useAdjacentWeek("previous", startOfWeek, endOfWeek,
+    !!isTouchDevice && enabledPreviousWeek && (isWeekView || selectedDay === 0), adjacentWeekFilter);
+  const nextWeek = useAdjacentWeek("next", startOfWeek, endOfWeek,
+    !!isTouchDevice && enabledNextWeek && (isWeekView || selectedDay === 6), adjacentWeekFilter);
+
+  const currentPanel: TimetablePanel = {
+    startOfWeek,
+    days: isWeekView ? ALL_DAYS : [selectedDay],
+    screenings: groupedByWeekday,
+    selectedDay,
+  };
+
+  function adjacentPanel(direction: SwipeDirection): TimetablePanel | null {
+    const isPrevious = direction === "previous";
+    const week = isPrevious ? previousWeek : nextWeek;
+    const enabledWeek = isPrevious ? enabledPreviousWeek : enabledNextWeek;
+
+    if (isWeekView) {
+      return enabledWeek ? { startOfWeek: week.startOfWeek, days: ALL_DAYS, screenings: week.screenings, selectedDay: -1 } : null;
+    }
+    const day = selectedDay + (isPrevious ? -1 : 1);
+    if (day >= 0 && day <= 6) {
+      return { startOfWeek, days: [day], screenings: groupedByWeekday, selectedDay: day };
+    }
+    const adjacentDay = isPrevious ? 6 : 0;
+    return enabledWeek ? { startOfWeek: week.startOfWeek, days: [adjacentDay], screenings: week.screenings, selectedDay: adjacentDay } : null;
+  }
+
+  function onSwipe(direction: SwipeDirection) {
+    const day = selectedDay + (direction === "previous" ? -1 : 1);
+    if (!isWeekView && day >= 0 && day <= 6) {
+      setSelectedDay(day);
+      return;
+    }
+    const href = isWeekView ? weekHref(direction) : direction === "previous" ? previousWeekHref : nextWeekHref;
+    if (href) {
+      swipedFromWeek = { targetWeekOffset: weekOffset + (direction === "previous" ? -1 : 1), startHour };
+      router.push(href, { scroll: false });
+    }
+  }
+
+  function renderPanel(panel: TimetablePanel, isPreview: boolean) {
+    return (
+      <Box style={{ display: 'grid', gridTemplateColumns: `repeat(${panel.days.length}, 1fr)` }}>
+        {panel.days.map((dayIndex, i) => {
+          const date = dayjs(panel.startOfWeek).add(dayIndex, 'day').toDate();
+          const day = (abbreviateWeekdays ? WEEKDAYS[dayIndex]!.substring(0, 2) : WEEKDAYS[dayIndex]!)
+            + ", " + dayjs(date).format('DD.MM.');
+          const isToday = dayjs(date).isSame(new Date(), 'day');
+
+          return (
+            <Box
+              key={"column" + day}
+              pos="relative"
+              bg={isToday ? "var(--mantine-color-timetable-today)" : undefined}
+              style={{ borderRight: i < panel.days.length - 1 ? BORDER : undefined }}
+            >
+              <TimetableHeader
+                key={"column-header" + day}
+                text={day}
+                isToday={isToday}
+                index={dayIndex}
+                selectedDay={panel.selectedDay}
+                setSelectedDay={setSelectedDay}
+                previousWeekHref={isPreview ? PREVIEW_HREF : previousWeekHref}
+                nextWeekHref={isPreview ? PREVIEW_HREF : nextWeekHref}
+                isMobile={isMobile} />
+              <TimetableColumn
+                key={"column-body" + day}
+                day={day}
+                timeLabels={timeLabels}
+                screenings={panel.screenings?.[dayIndex] ?? []}
+                hourHeight={HOUR_HEIGHT}
+                startHour={startHour}
+                endHour={END_HOUR}
+                isToday={isToday}
+                date={date} />
+              {!panel.screenings &&
+                <Box pos="absolute" top={0} bottom={0} left={0} right={0}>
+                  <Center pos="sticky" top="50vh"><Loader size="sm" /></Center>
+                </Box>}
+            </Box>
+          );
+        })}
+      </Box>
+    );
+  }
+
+  const previousPanel = adjacentPanel("previous");
+  const nextPanel = adjacentPanel("next");
+  const { gestureProps, trackRef, showAdjacent } = useSwipe({ hasPrevious: previousPanel !== null, hasNext: nextPanel !== null, onSwipe, resetKey: selectedDay });
 
   return (
     !viewportSize ?
@@ -360,15 +301,18 @@ export default function ScreeningTimetable({ screenings, isCurrentWeek, weekOffs
               )}
           </Group>
         }
+        {/* the whole timetable reacts to swipes, but only the days move */}
         <Box
+          {...gestureProps}
           pos='relative'
-          bd={`1px solid var(--mantine-color-timetable-border)`}
+          bd={BORDER}
           style={{
+            ...gestureProps.style,
             display: 'grid',
-            gridTemplateColumns: `60px repeat(${selectedDay === -1 ? 7 : 1}, 1fr)`,
+            gridTemplateColumns: `60px 1fr`,
           }}>
           {/* Time labels column */}
-          <Stack key="time-labels" gap={0} style={{ gridColumn: '1', borderRight: `1px solid var(--mantine-color-timetable-border)` }}>
+          <Stack key="time-labels" gap={0} style={{ borderRight: BORDER }}>
             <TimetableHeader
               text="Zeit"
               isToday={false}
@@ -382,7 +326,7 @@ export default function ScreeningTimetable({ screenings, isCurrentWeek, weekOffs
                 key={time}
                 h={HOUR_HEIGHT}
                 style={{
-                  borderBottom: `1px solid var(--mantine-color-timetable-border)`,
+                  borderBottom: BORDER,
                   padding: '4px',
                 }}
               >
@@ -391,41 +335,16 @@ export default function ScreeningTimetable({ screenings, isCurrentWeek, weekOffs
             ))}
           </Stack>
 
-          {/* Days columns */}
-          {displayedWeekdays.map((day, i) => {
-            return (
-              <Box
-                key={"column" + day}
-                pos="relative"
-                bg={i === curDateIndex ? "var(--mantine-color-timetable-today)" : undefined}
-                style={{
-                  gridColumn: i + 2,
-                  borderRight: i < displayedWeekdays.length - 1 ? `1px solid var(--mantine-color-timetable-border)` : undefined,
-                }}
-              >
-                <TimetableHeader
-                  key={"column-header" + day}
-                  text={day}
-                  isToday={i === curDateIndex}
-                  index={weekdays.indexOf(day)}
-                  selectedDay={selectedDay}
-                  setSelectedDay={setSelectedDay}
-                  previousWeekHref={previousWeekHref}
-                  nextWeekHref={nextWeekHref}
-                  isMobile={isMobile} />
-                <TimetableColumn
-                  key={"column-body" + day}
-                  day={day}
-                  timeLabels={timeLabels}
-                  screenings={groupedByWeekday[weekdays.indexOf(day)] ?? []}
-                  hourHeight={HOUR_HEIGHT}
-                  startHour={startHour}
-                  endHour={END_HOUR}
-                  isToday={i === curDateIndex}
-                  date={dayjs(startOfWeek).add(weekdays.indexOf(day), 'day').toDate()} />
-              </Box>
-            );
-          })}
+          {/* Days columns, swipeable on touch devices */}
+          <SwipePanels
+            trackRef={trackRef}
+            showAdjacent={showAdjacent}
+            previous={previousPanel && renderPanel(previousPanel, true)}
+            next={nextPanel && renderPanel(nextPanel, true)}
+            separator={BORDER}
+          >
+            {renderPanel(currentPanel, false)}
+          </SwipePanels>
         </Box>
       </Stack>
   );

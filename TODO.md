@@ -55,6 +55,6 @@
 - [ ] enable moving to next search result by hitting enter
 - [ ] more granular suspense with skeletons
 - [ ] investigate optimizing image loading
-- [ ] swipe gestures for touch
+- [x] swipe gestures for touch
 - [ ] auto reloading for PWA
 - [ ] fix bug where scrolling in movie modal persists when new movie is opened
