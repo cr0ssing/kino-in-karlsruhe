@@ -199,7 +199,8 @@ export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated,
         const cardsBottom = visibleDays.length > 0
           ? Math.max(...visibleDays.map(day => day.getBoundingClientRect().bottom))
           : rows.bottom;
-        const visibleTop = Math.max(cardsTop, containerTop + stickyHeaderBottom);
+        // the sticky day headers cover the cards right below the modal's header
+        const visibleTop = Math.max(cardsTop, containerTop + stickyHeaderBottom + cardsOffset);
         // days without screenings: keep the controls next to the first row
         const visibleBottom = Math.max(visibleTop + controlSize, Math.min(cardsBottom, containerBottom));
         // round to avoid sub-pixel jitter
@@ -243,6 +244,18 @@ export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated,
     );
   }
 
+  // the day headers stick below the modal's header while scrolling through the screenings
+  const dayHeaderProps = {
+    pos: "sticky",
+    top: stickyHeaderBottom,
+    ta: "center",
+    fw: 700,
+    w: columnWidth,
+    h: dayHeaderHeight,
+    bg: "var(--mantine-color-body)",
+    style: { zIndex: 1 },
+  } as const;
+
   const [isCalendarOpen, { open: openCalendar, close: closeCalendar }] = useDisclosure(false);
   const [screening, setScreening] = useState<Screening & { movie: Movie, cinema: Cinema } | null>(null);
 
@@ -267,6 +280,9 @@ export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated,
               withIndicators={false}
               withControls={false}
               getEmblaApi={setEmbla}
+              // `clip` instead of `hidden` keeps the viewport from becoming a scroll container,
+              // so the day headers stick to the top of the modal instead of the carousel
+              styles={{ viewport: { overflowX: "clip", overflowY: "visible" } }}
               emblaOptions={{
                 align: "start",
                 slidesToScroll: 1,
@@ -278,12 +294,12 @@ export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated,
               {screeningsByDay.map(([day, screenings], index) => {
                 return (
                   <CarouselSlide key={"slide-" + index}>
-                    <Stack key={"day-" + index} gap={dayGap}>
+                    {/* spans the whole height of the carousel, so the header of a day with few screenings stays visible too */}
+                    <Stack key={"day-" + index} gap={dayGap} h="100%">
                       {day === "Placeholder" ?
-                        <Text ta="center" fw={700} w={columnWidth} h={dayHeaderHeight}>...</Text>
+                        <Text {...dayHeaderProps}>...</Text>
                         : <>
-                          {/* TODO make headers sticky */}
-                          <Text pos="sticky" top={0} key={"day-" + day} ta="center" fw={700} w={columnWidth} h={dayHeaderHeight}>
+                          <Text key={"day-" + day} {...dayHeaderProps}>
                             {dayjs(day).locale('de').format('dd, DD.MM.')}
                           </Text>
                           {screenings?.map(screening => {
