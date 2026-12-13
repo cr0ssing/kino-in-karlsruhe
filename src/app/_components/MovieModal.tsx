@@ -30,7 +30,7 @@ import { api } from "~/trpc/react";
 import { MoviePosterImage } from "./MoviePoster";
 import { ViewportSize, ViewportSizeContext } from "./ViewportSizeContext";
 import ScreeningCarousel from "./ScreeningCarousel";
-import { useSafeAreaInsetTop } from "./useSafeAreaInsetTop";
+import { statusBarBlurHeight, statusBarBlurOverlap, useSafeAreaInsetTop } from "./useSafeAreaInsetTop";
 
 
 const headerHeight = 130;
@@ -38,6 +38,8 @@ const topOffeset = 150;
 // offset of the close button and the badges from the top of the modal when it is scrolled
 const stickyTop = 16;
 const closeButtonSize = 28;
+// height of the badges (size "sm"), the close button is centered on their row
+const badgeHeight = 18;
 // space kept free next to the badges for the close button (size + margin + gap)
 const closeButtonSpace = closeButtonSize + 16 + 8;
 // gap between the close button and the header (Stack's default gap "md")
@@ -61,11 +63,19 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
   const [scrollContainer, setScrollContainer] = useState<HTMLDivElement | null>(null);
 
   const fullScreen = viewportWidth < 600;
-  // The fullscreen modal extends below the status bar of the PWA on iOS. The backdrop fills that area,
-  // everything else is moved below it.
+  // The fullscreen modal extends below the status bar of the PWA on iOS, which blurs the status bar and
+  // a band below it. The backdrop fills that area, everything else is kept clear of it.
   const safeAreaInsetTop = useSafeAreaInsetTop();
   const statusBarHeight = fullScreen ? safeAreaInsetTop : 0;
-  const contentTop = stickyTop + statusBarHeight;
+  const topInset = statusBarHeight > 0 ? statusBarHeight + statusBarBlurHeight : 0;
+  // how far the header is moved down to make room for the backdrop below the status bar
+  const headerShift = topInset;
+  const backdropHeight = topOffeset + headerShift;
+  // the badges of the stuck header sit right below the blurred band
+  const contentTop = topInset > 0 ? topInset : stickyTop;
+  const closeButtonTop = contentTop + (badgeHeight - closeButtonSize) / 2;
+  // the header's content starts a bit below the band, where the blur fades out
+  const backdropBandHeight = topInset - statusBarBlurOverlap;
 
   // The title block (badges, title and divider) is aligned to the bottom of the header and grows with
   // long titles that wrap. The header sticks so that the badges end up next to the close button.
@@ -73,12 +83,16 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
   // the padding makes sure the stuck header also covers the area above the badges
   // without a backdrop there's no space reserved for it above the title
   const hasBackdrop = !!movie?.backdropUrl;
-  const headerBlockHeight = Math.max(hasBackdrop ? headerHeight + statusBarHeight : 0, titleHeight + contentTop);
+  const headerBlockHeight = Math.max(hasBackdrop ? headerHeight + headerShift : 0, titleHeight + contentTop);
   const headerStickyTop = contentTop - (headerBlockHeight - titleHeight);
   const stickyHeaderBottom = headerStickyTop + headerBlockHeight;
   // the header gets an opaque background once the screenings reach it, so they don't show through it
   const headerRef = useRef<HTMLDivElement>(null);
   const [headerOpaque, setHeaderOpaque] = useState(false);
+  const headerFilled = headerOpaque || scrollY >= headerHeight;
+  // the blurred band at the top keeps showing the backdrop while the screenings scroll below it,
+  // until the header gets its background and covers it
+  const backdropBand = hasBackdrop && topInset > 0;
 
   const getHeight = useCallback(() =>
     !viewportSize || viewportSize >= posterBreakpoint
@@ -111,21 +125,24 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
         }}
       >
         {/* Pinned to the top of the modal (the negative margin keeps it out of the layout),
-            the fade and the solid background below it scroll over it. */}
-        {movie.backdropUrl && <Box
+            the fade and the solid background below it scroll over it.
+            The second copy is cut to the blurred band at the top and stays above the content. */}
+        {movie.backdropUrl && [false, ...(backdropBand ? [true] : [])].map(band => <Box
+          key={band ? "backdrop-band" : "backdrop"}
           aria-hidden
           pos="sticky"
           top={0}
           w="100%"
-          h={topOffeset + statusBarHeight}
-          mb={-(topOffeset + statusBarHeight)}
+          h={backdropHeight}
+          mb={-backdropHeight}
           bg={movie.tmdbId === null
             ? `url(${movie.backdropUrl})`
             : `url(https://image.tmdb.org/t/p/w1920_and_h800_multi_faces${movie.backdropUrl})`}
           bgsz="cover"
           bgr="no-repeat"
           bgp="center"
-        />}
+          style={band ? { zIndex: 1, clipPath: `inset(0 0 ${backdropHeight - backdropBandHeight}px 0)` } : undefined}
+        />)}
         <Box key="header">
           {scrollY >= headerHeight && <Overlay
             pos="sticky"
@@ -136,11 +153,12 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
           />}
           <Overlay
             gradient={"linear-gradient(0deg, var(--mantine-color-body) 13%, rgba(0, 0, 0, 0) 100%)"}
-            h={headerHeight + 20 + statusBarHeight}
+            top={topInset}
+            h={headerHeight + 20 + headerShift - topInset}
             style={{
               zIndex: 0,
             }} />
-          <Box h={getHeight()} pos="absolute" top={topOffeset + statusBarHeight}
+          <Box h={getHeight()} pos="absolute" top={backdropHeight}
             w="100%"
             bg="var(--mantine-color-body)" />
         </Box>
@@ -166,7 +184,7 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
               mb={hasBackdrop ? undefined : -(closeButtonSize + closeButtonGap)}
               justify="end"
               pos="sticky"
-              top={contentTop}
+              top={closeButtonTop}
               style={{ zIndex: 3 }}
             >
               <CloseButton aria-label="Schließen" c="bright" onClick={close} />
@@ -175,15 +193,15 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
               ref={headerRef}
               align="end"
               pt={contentTop}
-              mih={hasBackdrop ? headerHeight + statusBarHeight : undefined}
+              mih={hasBackdrop ? headerHeight + headerShift : undefined}
               pos="sticky"
               top={headerStickyTop}
               style={{
                 zIndex: 2,
                 transition: "background-color 150ms ease",
-                backgroundColor: headerOpaque || scrollY >= headerHeight ? "var(--mantine-color-body)" : "transparent",
+                backgroundColor: headerFilled ? "var(--mantine-color-body)" : "transparent",
                 // covers the status bar once the backdrop is hidden (the header's top is above the modal when stuck)
-                ...((headerOpaque || scrollY >= headerHeight || !hasBackdrop) && {
+                ...((headerFilled || !hasBackdrop) && {
                   backgroundImage: "linear-gradient(var(--status-bar-color), var(--status-bar-color))",
                   backgroundSize: `100% ${statusBarHeight - headerStickyTop}px`,
                   backgroundRepeat: "no-repeat",

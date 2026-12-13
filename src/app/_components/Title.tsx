@@ -40,7 +40,7 @@ export default function Title() {
         gap="xs"
         left={12}
         pos="absolute"
-        style={{ top: "calc(16px + env(safe-area-inset-top))" }}
+        style={{ top: "calc(16px + var(--header-top))" }}
       >
         <Image src="/icon.png" alt="Kino in Karlsruhe" h={36} w={36} style={{ transform: isMobile ? "translateY(-8.5px)" : "translateY(-7px)" }} />
         <Text

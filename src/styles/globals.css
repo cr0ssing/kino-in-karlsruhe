@@ -47,7 +47,20 @@
   }
 }
 
-/* the page extends below the status bar and the notch (viewport-fit=cover), keep the content clear of them in landscape */
+/*
+ * The installed PWA on iOS extends below the status bar (viewport-fit=cover with a translucent status bar).
+ * iOS blurs the status bar and a band below it, content at the top is kept clear of both.
+ * The band only exists if there's a status bar inset, multiplying it by 100 turns it into a 0/1 switch.
+ * The empty space above the header's content may overlap the end of the band, where the blur fades out.
+ * Keep in sync with statusBarBlurHeight and statusBarBlurOverlap in useSafeAreaInsetTop.ts.
+ */
+:root {
+  --top-inset: calc(env(safe-area-inset-top) + min(env(safe-area-inset-top) * 100, 24px));
+  /* the header's content starts about 8px below its top */
+  --header-top: max(env(safe-area-inset-top), var(--top-inset) - 8px);
+}
+
+/* keep the content clear of the notch in landscape */
 body {
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);

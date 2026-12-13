@@ -76,7 +76,7 @@ export default function TimetableHeader({ text, index, selectedDay, setSelectedD
       pos="sticky"
       bg={isToday ? "var(--mantine-color-timetable-today)" : 'var(--mantine-color-body)'}
       style={{
-        top: `calc(${isMobile ? 57 : 65}px + env(safe-area-inset-top))`,
+        top: `calc(${isMobile ? 57 : 65}px + var(--header-top))`,
         borderBottom: `1px solid var(--mantine-color-timetable-border)`,
         zIndex: 2,
       }}>

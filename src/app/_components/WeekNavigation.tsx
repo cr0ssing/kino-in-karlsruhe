@@ -66,7 +66,7 @@ export default function WeekNavigation({ weekOffset, startDate, endDate }: { wee
           zIndex: 200,
           borderBottom: "1px solid var(--mantine-color-default-border)",
           // extends below the status bar of the PWA on iOS
-          paddingTop: "env(safe-area-inset-top)",
+          paddingTop: "var(--header-top)",
           background: "linear-gradient(var(--status-bar-color), var(--status-bar-color)) top / 100% env(safe-area-inset-top) no-repeat, var(--mantine-color-body)",
         }}
       >
@@ -110,7 +110,7 @@ export default function WeekNavigation({ weekOffset, startDate, endDate }: { wee
           gap="xs"
           right={12}
           pos="absolute"
-          style={{ top: `calc(${isMobile ? 11 : 15}px + env(safe-area-inset-top))` }}
+          style={{ top: `calc(${isMobile ? 11 : 15}px + var(--header-top))` }}
         >
           <NavigationMenu />
         </Group>

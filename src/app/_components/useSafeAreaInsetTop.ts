@@ -19,6 +19,14 @@
 import { useEffect, useState } from "react";
 
 /**
+ * Height of the band below the status bar that iOS blurs in the installed PWA, content is kept clear of it.
+ * Keep in sync with --top-inset in globals.css.
+ */
+export const statusBarBlurHeight = 24;
+/** How far the (empty) top of a header may overlap the end of the blurred band, where the blur fades out. */
+export const statusBarBlurOverlap = 8;
+
+/**
  * Height of the area at the top of the screen covered by the system UI (status bar, notch, dynamic island),
  * `env(safe-area-inset-top)` in pixels. It's only larger than `0` if the page extends below the status bar,
  * i.e. in the installed PWA on iOS.
