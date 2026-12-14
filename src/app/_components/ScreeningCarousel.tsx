@@ -19,8 +19,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Carousel, CarouselSlide } from "@mantine/carousel";
-import { ActionIcon, Box, Card, CardSection, Center, Flex, lighten, Loader, LoadingOverlay, Stack, Text, Tooltip } from "@mantine/core";
-import { useDisclosure } from "@mantine/hooks";
+import { ActionIcon, alpha, Box, Card, CardSection, Center, Flex, lighten, Loader, LoadingOverlay, Stack, Text, Tooltip } from "@mantine/core";
+import { useDisclosure, useMediaQuery } from "@mantine/hooks";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import type { EmblaCarouselType } from "embla-carousel";
 import type { Cinema, Movie, Screening } from "~/../prisma/generated/prisma/client";
@@ -30,6 +30,7 @@ import "dayjs/plugin/minMax";
 
 import { api } from "~/trpc/react";
 import AddToCalendarModal from "./AddToCalendarModal";
+import { useViewportWidth } from "./ViewportSizeContext";
 
 
 const dayAmount = 8;
@@ -40,6 +41,14 @@ const dayGap = 10;
 // distance from the top of a day column to its first screening card
 const cardsOffset = dayHeaderHeight + dayGap;
 const controlSize = 28;
+// below this width the modal is shown fullscreen (see MovieModal) and the carousel uses the whole width
+const compactWidth = 600;
+// side margin of the carousel's content, aligned with the modal's title
+const sideMargin = 16;
+// distance of the controls placed on top of the carousel from its edges on phones
+const controlsOffset = 8;
+// the next days are loaded once the user scrolls this close to the last loaded day
+const prefetchDays = 4;
 
 
 export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated, scrollContainer, stickyHeaderBottom }: {
@@ -115,15 +124,60 @@ export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated,
 
   const onScroll = useCallback((index: number) => {
     if (embla) {
-      let wait: Promise<unknown> = Promise.resolve();
-      if (hasNextPage && embla.slidesInView().includes(screeningsByDay.length - 1)) {
-        wait = fetchNextPage();
-      }
-      void wait.then(() => {
-        syncControls(index, embla);
-      });
+      syncControls(index, embla);
     }
-  }, [hasNextPage, embla, fetchNextPage, screeningsByDay.length, syncControls]);
+  }, [embla, syncControls]);
+
+  // Embla reinitializes when days are added and then jumps to the closest day, which stops a swipe that
+  // is still moving and is noticeable with free scrolling. Restore where it was and keep the momentum,
+  // like embla's infinite scroll example does.
+  useEffect(() => {
+    if (!embla) {
+      return;
+    }
+
+    let previousEngine = embla.internalEngine();
+    const restoreScrollState = () => {
+      const engine = embla.internalEngine();
+      if (engine === previousEngine) {
+        return;
+      }
+      const location = previousEngine.location.get();
+      (["scrollBody", "location", "offsetLocation", "previousLocation", "target"] as const).forEach(module => {
+        Object.assign(engine[module], previousEngine[module]);
+      });
+      engine.translate.to(location);
+      engine.index.set(engine.scrollTarget.byDistance(0, false).index);
+      engine.animation.start();
+      previousEngine = engine;
+    };
+
+    embla.on("reInit", restoreScrollState);
+    return () => {
+      embla.off("reInit", restoreScrollState);
+    };
+  }, [embla]);
+
+  // Load the next days before the user reaches the last loaded day, so swiping across many days
+  // doesn't stop at the end of what's loaded.
+  useEffect(() => {
+    if (!embla || !hasNextPage || isFetching) {
+      return;
+    }
+
+    const prefetch = () => {
+      const lastVisible = Math.max(...embla.slidesInView());
+      if (lastVisible >= screeningsByDay.length - 1 - prefetchDays) {
+        void fetchNextPage();
+      }
+    };
+
+    prefetch();
+    embla.on("slidesInView", prefetch);
+    return () => {
+      embla.off("slidesInView", prefetch);
+    };
+  }, [embla, hasNextPage, isFetching, fetchNextPage, screeningsByDay.length]);
 
   // Only jump back to the first day when a different movie is shown. This must not depend on
   // `syncControls`, which changes whenever more days are loaded and would reset the scroll position.
@@ -193,8 +247,9 @@ export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated,
         const containerBottom = containerTop + scrollContainer.clientHeight;
         const cardsTop = rows.top + cardsOffset;
         // only the days currently shown count, a later day with many screenings shouldn't move the controls
+        // the last card of a day, a day's column spans the whole height of the carousel
         const visibleDays = embla
-          ? embla.slidesInView().map(index => embla.slideNodes()[index]?.firstElementChild).filter(day => !!day)
+          ? embla.slidesInView().map(index => embla.slideNodes()[index]?.firstElementChild?.lastElementChild).filter(day => !!day)
           : [];
         const cardsBottom = visibleDays.length > 0
           ? Math.max(...visibleDays.map(day => day.getBoundingClientRect().bottom))
@@ -224,17 +279,40 @@ export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated,
   }, [rowsElement, scrollContainer, stickyHeaderBottom, embla]);
 
   function carouselControl(direction: "previous" | "next") {
+    const disabled = direction === "previous" ? firstSlide : lastSlide;
     return (
-      // the sticky controls can't leave this wrapper, which spans the screening cards
-      <Flex direction="column" pt={cardsOffset} style={{ flexShrink: 0 }}>
+      // The sticky controls can't leave this wrapper, which spans the screening cards. On phones it is
+      // placed on top of the carousel's edge, like the controls of the movie carousel on the main page.
+      <Flex
+        direction="column"
+        pt={cardsOffset}
+        style={compact ? {
+          position: "absolute",
+          top: 0,
+          bottom: 0,
+          [direction === "previous" ? "left" : "right"]: controlsOffset,
+          zIndex: 2,
+          pointerEvents: "none",
+        } : { flexShrink: 0 }}
+      >
         <ActionIcon
           pos="sticky"
           size={controlSize}
+          radius={compact ? "xl" : undefined}
           style={{
             top: controlStickyTop ?? 0,
             visibility: controlStickyTop === null ? "hidden" : undefined,
+            ...(compact ? {
+              backgroundColor: alpha("var(--mantine-primary-color-filled)", 0.7),
+              color: "white",
+              boxShadow: "var(--mantine-shadow-md)",
+              pointerEvents: disabled ? "none" : "all",
+              // there is nothing to scroll to in this direction, don't cover the screenings
+              opacity: disabled ? 0 : 1,
+              transition: "opacity 150ms ease",
+            } : undefined),
           }}
-          disabled={direction === "previous" ? firstSlide : lastSlide}
+          disabled={disabled}
           onClick={direction === "previous" ? handlePrev : handleNext}
           aria-label={direction === "previous" ? "Vorherige Tage" : "Nächste Tage"}
         >
@@ -256,6 +334,12 @@ export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated,
     style: { zIndex: 1 },
   } as const;
 
+  // On phones the carousel spans the whole width, so it can be swiped anywhere, and the arrows are placed on top of it.
+  const viewportWidth = useViewportWidth();
+  const compact = viewportWidth > 0 && viewportWidth < compactWidth;
+  // On touch screens a swipe keeps scrolling with its momentum instead of snapping to the next day.
+  const touch = useMediaQuery("(pointer: coarse)") ?? false;
+
   const [isCalendarOpen, { open: openCalendar, close: closeCalendar }] = useDisclosure(false);
   const [screening, setScreening] = useState<Screening & { movie: Movie, cinema: Cinema } | null>(null);
 
@@ -269,14 +353,14 @@ export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated,
     />}
     {screeningsLoading ?
       <Center><Loader mt="sm" /></Center> :
-      <Flex ref={setRowsElement} justify="center" ml="md" mr="md" gap="xs">
+      <Flex ref={setRowsElement} justify="center" mx={compact ? 0 : sideMargin} gap="xs">
         {screeningsByDay.length > 0 ?
           <>
-            {carouselControl("previous")}
+            {!compact && carouselControl("previous")}
             {/* The loading overlay must stay outside of the carousel: embla treats every child of its
                 container as a slide, so mounting the overlay there reinitializes the carousel while it
                 scrolls and makes it jump back to the first day. */}
-            <Box pos="relative" maw="calc(100% - 80px)">
+            <Box pos="relative" maw={compact ? "100%" : "calc(100% - 80px)"}>
               <Carousel
                 slideSize={columnWidth}
                 slideGap="10px"
@@ -285,11 +369,17 @@ export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated,
                 getEmblaApi={setEmbla}
                 // `clip` instead of `hidden` keeps the viewport from becoming a scroll container,
                 // so the day headers stick to the top of the modal instead of the carousel
-                styles={{ viewport: { overflowX: "clip", overflowY: "visible" } }}
+                styles={{
+                  viewport: { overflowX: "clip", overflowY: "visible" },
+                  // keeps the first and last day aligned with the modal's content while the carousel spans the whole width
+                  container: compact ? { paddingInline: sideMargin } : undefined,
+                }}
                 emblaOptions={{
                   align: "start",
                   slidesToScroll: 1,
-                  dragFree: false,
+                  dragFree: touch,
+                  // a day that only touches the edge of the carousel doesn't count as visible
+                  inViewThreshold: 0.05,
                 }}
                 // style={{ flex: 1 }} // makes the carousel not fit to its size
                 onSlideChange={onScroll}
@@ -342,10 +432,12 @@ export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated,
                   )
                 })}
               </Carousel>
+              {compact && carouselControl("previous")}
+              {compact && carouselControl("next")}
               <LoadingOverlay overlayProps={{ center: true }} visible={isFetching} />
             </Box>
 
-            {carouselControl("next")}
+            {!compact && carouselControl("next")}
           </>
           : <Text fz="lg" style={{ zIndex: 0 }}>Keine bevorstehenden Vorführungen gefunden.</Text>}
       </Flex>}
