@@ -19,7 +19,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Carousel, CarouselSlide } from "@mantine/carousel";
-import { ActionIcon, Card, CardSection, Center, Flex, lighten, Loader, LoadingOverlay, Stack, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Box, Card, CardSection, Center, Flex, lighten, Loader, LoadingOverlay, Stack, Text, Tooltip } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import type { EmblaCarouselType } from "embla-carousel";
@@ -273,73 +273,77 @@ export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated,
         {screeningsByDay.length > 0 ?
           <>
             {carouselControl("previous")}
-            <Carousel
-              slideSize={columnWidth}
-              slideGap="10px"
-              maw="calc(100% - 80px)"
-              withIndicators={false}
-              withControls={false}
-              getEmblaApi={setEmbla}
-              // `clip` instead of `hidden` keeps the viewport from becoming a scroll container,
-              // so the day headers stick to the top of the modal instead of the carousel
-              styles={{ viewport: { overflowX: "clip", overflowY: "visible" } }}
-              emblaOptions={{
-                align: "start",
-                slidesToScroll: 1,
-                dragFree: false,
-              }}
-              // style={{ flex: 1 }} // makes the carousel not fit to its size
-              onSlideChange={onScroll}
-            >
-              {screeningsByDay.map(([day, screenings], index) => {
-                return (
-                  <CarouselSlide key={"slide-" + index}>
-                    {/* spans the whole height of the carousel, so the header of a day with few screenings stays visible too */}
-                    <Stack key={"day-" + index} gap={dayGap} h="100%">
-                      {day === "Placeholder" ?
-                        <Text {...dayHeaderProps}>...</Text>
-                        : <>
-                          <Text key={"day-" + day} {...dayHeaderProps}>
-                            {dayjs(day).locale('de').format('dd, DD.MM.')}
-                          </Text>
-                          {screenings?.map(screening => {
-                            return <Card
-                              key={"screening-" + screening.id}
-                              withBorder
-                              w={columnWidth}
-                              c="black"
-                              bg={lighten(screening.cinema.color, .6)}
-                              style={{
-                                cursor: "pointer",
-                              }}
-                              onClick={() => {
-                                setScreening(screening);
-                                openCalendar();
-                              }}
-                            >
-                              <CardSection p="xs">
-                                <Stack align="center" gap={0}>
-                                  <Text ta="center" fw={500}>{dayjs(screening.startTime).format('HH:mm')}</Text>
-                                  <Text ta="center" fz="xs">{screening.cinema.name}</Text>
-                                  <Tooltip
-                                    label={screening.properties.length > 0 ? screening.properties.join(', ') : 'Vorführung hat keine besonderen Eigenschaften'}
-                                  >
-                                    <Text ta="center" fz="xs" lineClamp={1}>
-                                      {screening.properties.length > 0 ? screening.properties.join(', ') : '-'}
-                                    </Text>
-                                  </Tooltip>
-                                </Stack>
-                              </CardSection>
-                            </Card>
-                          })}
-                        </>
-                      }
-                    </Stack>
-                  </CarouselSlide>
-                )
-              })}
+            {/* The loading overlay must stay outside of the carousel: embla treats every child of its
+                container as a slide, so mounting the overlay there reinitializes the carousel while it
+                scrolls and makes it jump back to the first day. */}
+            <Box pos="relative" maw="calc(100% - 80px)">
+              <Carousel
+                slideSize={columnWidth}
+                slideGap="10px"
+                withIndicators={false}
+                withControls={false}
+                getEmblaApi={setEmbla}
+                // `clip` instead of `hidden` keeps the viewport from becoming a scroll container,
+                // so the day headers stick to the top of the modal instead of the carousel
+                styles={{ viewport: { overflowX: "clip", overflowY: "visible" } }}
+                emblaOptions={{
+                  align: "start",
+                  slidesToScroll: 1,
+                  dragFree: false,
+                }}
+                // style={{ flex: 1 }} // makes the carousel not fit to its size
+                onSlideChange={onScroll}
+              >
+                {screeningsByDay.map(([day, screenings], index) => {
+                  return (
+                    <CarouselSlide key={"slide-" + index}>
+                      {/* spans the whole height of the carousel, so the header of a day with few screenings stays visible too */}
+                      <Stack key={"day-" + index} gap={dayGap} h="100%">
+                        {day === "Placeholder" ?
+                          <Text {...dayHeaderProps}>...</Text>
+                          : <>
+                            <Text key={"day-" + day} {...dayHeaderProps}>
+                              {dayjs(day).locale('de').format('dd, DD.MM.')}
+                            </Text>
+                            {screenings?.map(screening => {
+                              return <Card
+                                key={"screening-" + screening.id}
+                                withBorder
+                                w={columnWidth}
+                                c="black"
+                                bg={lighten(screening.cinema.color, .6)}
+                                style={{
+                                  cursor: "pointer",
+                                }}
+                                onClick={() => {
+                                  setScreening(screening);
+                                  openCalendar();
+                                }}
+                              >
+                                <CardSection p="xs">
+                                  <Stack align="center" gap={0}>
+                                    <Text ta="center" fw={500}>{dayjs(screening.startTime).format('HH:mm')}</Text>
+                                    <Text ta="center" fz="xs">{screening.cinema.name}</Text>
+                                    <Tooltip
+                                      label={screening.properties.length > 0 ? screening.properties.join(', ') : 'Vorführung hat keine besonderen Eigenschaften'}
+                                    >
+                                      <Text ta="center" fz="xs" lineClamp={1}>
+                                        {screening.properties.length > 0 ? screening.properties.join(', ') : '-'}
+                                      </Text>
+                                    </Tooltip>
+                                  </Stack>
+                                </CardSection>
+                              </Card>
+                            })}
+                          </>
+                        }
+                      </Stack>
+                    </CarouselSlide>
+                  )
+                })}
+              </Carousel>
               <LoadingOverlay overlayProps={{ center: true }} visible={isFetching} />
-            </Carousel>
+            </Box>
 
             {carouselControl("next")}
           </>
