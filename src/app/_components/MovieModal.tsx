@@ -115,6 +115,7 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
       <ModalOverlay blur={3} backgroundOpacity={0.55} />
       {movieLoading ? <Center><Loader /></Center> : movie && <ModalContent
         ref={setScrollContainer}
+        style={{ display: "flex", flexDirection: "column" }}
         bg="var(--mantine-color-body)"
         onScroll={(e: React.UIEvent<HTMLDivElement>) => {
           setScrollY(e.currentTarget.scrollTop);
@@ -165,8 +166,9 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
         <Group
           wrap="nowrap"
           align="start"
+          style={{ flex: "1 0 auto" }}
           mt={hasBackdrop ? "md" : 0}
-          mb="md"
+          mb={fullScreen ? 0 : "md"}
           gap={0}
         >
           {viewportSize && viewportSize >= posterBreakpoint &&
@@ -176,6 +178,7 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
               </CardSection>
             </Card>}
           <Stack
+            style={{ alignSelf: "stretch" }}
             w={viewportSize && viewportSize >= posterBreakpoint ? "80%" : "100%"}
           >
             {/* without a backdrop the header moves up next to the close button */}

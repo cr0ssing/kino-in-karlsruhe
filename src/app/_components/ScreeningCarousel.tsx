@@ -234,7 +234,8 @@ export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated,
   const [controlStickyTop, setControlStickyTop] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!rowsElement || !scrollContainer) {
+    const track = embla?.containerNode();
+    if (!rowsElement || !scrollContainer || !track) {
       return;
     }
 
@@ -246,14 +247,8 @@ export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated,
         const containerTop = scrollContainer.getBoundingClientRect().top + scrollContainer.clientTop;
         const containerBottom = containerTop + scrollContainer.clientHeight;
         const cardsTop = rows.top + cardsOffset;
-        // only the days currently shown count, a later day with many screenings shouldn't move the controls
-        // the last card of a day, a day's column spans the whole height of the carousel
-        const visibleDays = embla
-          ? embla.slidesInView().map(index => embla.slideNodes()[index]?.firstElementChild?.lastElementChild).filter(day => !!day)
-          : [];
-        const cardsBottom = visibleDays.length > 0
-          ? Math.max(...visibleDays.map(day => day.getBoundingClientRect().bottom))
-          : rows.bottom;
+        // The track spans the tallest loaded day, even when that day is off screen.
+        const cardsBottom = track.getBoundingClientRect().bottom;
         // the sticky day headers cover the cards right below the modal's header
         const visibleTop = Math.max(cardsTop, containerTop + stickyHeaderBottom + cardsOffset);
         // days without screenings: keep the controls next to the first row
@@ -268,13 +263,12 @@ export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated,
     const resizeObserver = new ResizeObserver(update);
     resizeObserver.observe(rowsElement);
     resizeObserver.observe(scrollContainer);
-    embla?.on("slidesInView", update).on("reInit", update);
+    resizeObserver.observe(track);
 
     return () => {
       cancelAnimationFrame(frame);
       scrollContainer.removeEventListener("scroll", update);
       resizeObserver.disconnect();
-      embla?.off("slidesInView", update).off("reInit", update);
     };
   }, [rowsElement, scrollContainer, stickyHeaderBottom, embla]);
 
@@ -353,14 +347,14 @@ export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated,
     />}
     {screeningsLoading ?
       <Center><Loader mt="sm" /></Center> :
-      <Flex ref={setRowsElement} justify="center" mx={compact ? 0 : sideMargin} gap="xs">
+      <Flex ref={setRowsElement} flex={1} justify="center" mx={compact ? 0 : sideMargin} gap="xs">
         {screeningsByDay.length > 0 ?
           <>
             {!compact && carouselControl("previous")}
             {/* The loading overlay must stay outside of the carousel: embla treats every child of its
                 container as a slide, so mounting the overlay there reinitializes the carousel while it
                 scrolls and makes it jump back to the first day. */}
-            <Box pos="relative" maw={compact ? "100%" : "calc(100% - 80px)"}>
+            <Box pos="relative" display="flex" maw={compact ? "100%" : "calc(100% - 80px)"}>
               <Carousel
                 slideSize={columnWidth}
                 slideGap="10px"
@@ -370,7 +364,9 @@ export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated,
                 // `clip` instead of `hidden` keeps the viewport from becoming a scroll container,
                 // so the day headers stick to the top of the modal instead of the carousel
                 styles={{
-                  viewport: { overflowX: "clip", overflowY: "visible" },
+                  // Stretch the swipe target into unused modal space without stretching the track.
+                  root: { flex: 1, minWidth: 0 },
+                  viewport: { height: "100%", overflowX: "clip", overflowY: "visible", touchAction: "pan-y pinch-zoom" },
                   // keeps the first and last day aligned with the modal's content while the carousel spans the whole width
                   container: compact ? { paddingInline: sideMargin } : undefined,
                 }}
@@ -381,7 +377,6 @@ export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated,
                   // a day that only touches the edge of the carousel doesn't count as visible
                   inViewThreshold: 0.05,
                 }}
-                // style={{ flex: 1 }} // makes the carousel not fit to its size
                 onSlideChange={onScroll}
               >
                 {screeningsByDay.map(([day, screenings], index) => {
