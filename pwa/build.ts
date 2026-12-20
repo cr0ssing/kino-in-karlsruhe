@@ -28,6 +28,7 @@ import path from "node:path";
 const root = path.resolve(import.meta.dirname, "..");
 const SW = "sw.js";
 // The sneak preview posters are megabytes each; they load from the network.
+// iOS downloads only the matching launch image. Skip the other screen sizes.
 const MAX_PUBLIC_SIZE = 256 * 1024;
 
 function files(dir: string, base = dir): string[] {
@@ -50,7 +51,7 @@ const entries = [
     .filter((file) => METADATA.test(file))
     .map((file) => ({ url: `/${file}`, source: path.join(appDir, file) })),
   ...files(publicDir)
-    .filter((file) => file !== SW && statSync(path.join(publicDir, file)).size <= MAX_PUBLIC_SIZE)
+    .filter((file) => file !== SW && !file.startsWith(`startup${path.sep}`) && statSync(path.join(publicDir, file)).size <= MAX_PUBLIC_SIZE)
     .map((file) => ({ url: toUrl("", file), source: path.join(publicDir, file) })),
 ].sort((a, b) => a.url.localeCompare(b.url));
 

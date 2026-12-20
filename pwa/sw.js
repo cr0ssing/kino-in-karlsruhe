@@ -53,6 +53,10 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
+  // Start the live page request while the browser wakes the worker.
+  if (self.registration.navigationPreload) {
+    event.waitUntil(self.registration.navigationPreload.enable());
+  }
   // Keep the previous version as well: a page loaded before this update may
   // still load its own chunks until it reloads.
   event.waitUntil(
@@ -67,8 +71,9 @@ self.addEventListener("activate", (event) => {
 
 // Pages are rendered with the latest screenings, so they always come from the
 // network. The last copy of each one is kept for when the device is offline.
-function page(request) {
-  return fetch(request)
+function page(request, preloadResponse) {
+  return Promise.resolve(preloadResponse)
+    .then((response) => response ?? fetch(request))
     .then((response) => {
       if (response.ok) {
         const copy = response.clone();
@@ -88,7 +93,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
   if (request.mode === "navigate") {
-    event.respondWith(page(request));
+    event.respondWith(page(request, event.preloadResponse));
     return;
   }
   // The API and React Server Component payloads are live data: straight to

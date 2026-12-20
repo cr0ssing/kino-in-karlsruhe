@@ -18,9 +18,10 @@
  */
 
 import { Suspense } from "react";
-import { Center, Flex, Loader, Stack, Text } from "@mantine/core";
+import { Center, Stack, Text } from "@mantine/core";
 
 import { api, HydrateClient } from "~/trpc/server";
+import Loading from "./loading";
 import WeekNavigation from "./_components/WeekNavigation";
 import TimetablePage from "./_components/TimetablePage";
 import Footer from "./_components/Footer";
@@ -42,7 +43,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
   return (
     <HydrateClient>
       <WeekNavigation weekOffset={weekOffset} startDate={startOfWeek} endDate={endOfWeek} />
-      <Suspense key={"timetable-page-" + weekOffset} fallback={<Flex align="center" justify="center" h="84vh"><Loader /></Flex>}>
+      <Suspense key={"timetable-page-" + weekOffset} fallback={<Loading />}>
         <Stack ml="xl" mr="xl" mb="md" gap="lg">
           <TimetablePage key={"timetable-page-" + weekOffset} screenings={screenings} weekOffset={weekOffset} startOfWeek={startOfWeek} endOfWeek={endOfWeek} />
           <Center><Text size="xs" c="dimmed">Alle Angaben ohne Gewähr</Text></Center>

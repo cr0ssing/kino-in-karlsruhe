@@ -65,3 +65,40 @@ body {
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
 }
+
+.launch-screen {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 20px;
+  min-height: 84dvh;
+}
+
+@media (display-mode: standalone) {
+  .launch-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: white;
+  }
+}
+
+.launch-screen::after {
+  content: "";
+  width: 24px;
+  height: 24px;
+  border: 3px solid #f03e3e33;
+  border-top-color: #f03e3e;
+  border-radius: 50%;
+  animation: launch-spin 800ms linear infinite;
+}
+
+@keyframes launch-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .launch-screen::after {
+    animation: none;
+  }
+}
