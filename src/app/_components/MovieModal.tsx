@@ -72,8 +72,6 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
   // the badges of the stuck header sit right below the blurred band
   const contentTop = topInset > 0 ? topInset : stickyTop;
   const closeButtonTop = contentTop + (badgeHeight - closeButtonSize) / 2;
-  // the header's content starts a bit below the band, where the blur fades out
-  const backdropBandHeight = topInset - statusBarBlurOverlap;
 
   // The title block (badges, title and divider) is aligned to the bottom of the header and grows with
   // long titles that wrap. The header sticks so that the badges end up next to the close button.
@@ -91,6 +89,10 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
   // the blurred band at the top keeps showing the backdrop while the screenings scroll below it,
   // until the header gets its background and covers it
   const backdropBand = hasBackdrop && topInset > 0;
+  // Fade both image layers out before the opaque header takes over the safe area.
+  const backdropOpacity = backdropBand
+    ? Math.min(1, Math.max(0, (headerHeight - scrollY) / topInset))
+    : 1;
 
   return movieId !== null &&
     <ModalRoot
@@ -117,7 +119,8 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
       >
         {/* Pinned to the top of the modal (the negative margin keeps it out of the layout),
             the fade and the solid background below it scroll over it.
-            The second copy is cut to the blurred band at the top and stays above the content. */}
+            Blend the pinned copy into the scrolling fade across the status bar blur. A hard clip
+            leaves a visible seam as the gradient moves up behind the image. */}
         {movie.backdropUrl && [false, ...(backdropBand ? [true] : [])].map(band => <Box
           key={band ? "backdrop-band" : "backdrop"}
           aria-hidden
@@ -125,6 +128,7 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
           top={0}
           w="100%"
           h={backdropHeight}
+          opacity={backdropOpacity}
           mb={-backdropHeight}
           bg={movie.tmdbId === null
             ? `url(${movie.backdropUrl})`
@@ -132,7 +136,11 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
           bgsz="cover"
           bgr="no-repeat"
           bgp="center"
-          style={band ? { zIndex: 1, clipPath: `inset(0 0 ${backdropHeight - backdropBandHeight}px 0)` } : undefined}
+          style={band ? {
+            zIndex: 1,
+            pointerEvents: "none",
+            maskImage: `linear-gradient(black ${statusBarHeight - statusBarBlurOverlap}px, transparent ${topInset}px)`,
+          } : undefined}
         />)}
         {/* Keep the backdrop outside the flex layout so a long schedule cannot shrink it.
             The fade and solid fill scroll with the content and end at its actual bottom. */}
@@ -180,7 +188,7 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
               top={headerStickyTop}
               style={{
                 zIndex: 2,
-                transition: headerFilled ? undefined : "background-color 150ms ease",
+                transition: "background-color 150ms ease",
                 backgroundColor: headerFilled ? "var(--mantine-color-body)" : "transparent",
                 // covers the status bar once the backdrop is hidden (the header's top is above the modal when stuck)
                 ...((headerFilled || !hasBackdrop) && {
