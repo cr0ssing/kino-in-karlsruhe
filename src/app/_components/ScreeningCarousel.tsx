@@ -51,10 +51,9 @@ const controlsOffset = 8;
 const prefetchDays = 4;
 
 
-export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated, scrollContainer, stickyHeaderBottom }: {
+export default function ScreeningCarousel({ movieId, startDate, scrollContainer, stickyHeaderBottom }: {
   movieId?: number,
   startDate: Date,
-  onHeightUpdated: (height: number) => void,
   scrollContainer: HTMLElement | null,
   /** bottom edge of the modal's sticky header (relative to the top of the modal) when the modal is scrolled */
   stickyHeaderBottom: number,
@@ -103,11 +102,6 @@ export default function ScreeningCarousel({ movieId, startDate, onHeightUpdated,
     }
     return screeningsByDay;
   }, [data, startDate]);
-
-  useEffect(() => {
-    // elements are 85px tall gap is 9px tall. header is 25px
-    onHeightUpdated(25 + Math.max(...screeningsByDay.map(([_, screenings]) => screenings?.length ?? 0)) * 94);
-  }, [screeningsByDay, onHeightUpdated]);
 
   const [embla, setEmbla] = useState<EmblaCarouselType | null>(null);
 

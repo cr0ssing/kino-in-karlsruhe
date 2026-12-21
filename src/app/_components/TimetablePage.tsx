@@ -190,6 +190,7 @@ export default function TimetablePage({ screenings: screeningsPromise, weekOffse
             </Tooltip>
           </Group>
           <MovieModal
+            key={openedMovie}
             movieId={openedMovie !== null ? moviesById.get(openedMovie)!.id : null}
             close={() => setOpenedMovie(null)}
           />

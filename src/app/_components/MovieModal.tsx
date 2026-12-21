@@ -16,9 +16,9 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with kino-in-karlsruhe. If not, see <http://www.gnu.org/licenses/>.
  */
-import { useCallback, useContext, useMemo, useRef, useState } from "react";
+import { useContext, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Badge, Box, Card, CardSection, Center, CloseButton, Divider, Group, Loader, ModalContent, ModalOverlay, ModalRoot, Overlay, Stack, Title } from "@mantine/core";
+import { Badge, Box, Card, CardSection, Center, CloseButton, Divider, Group, Loader, ModalContent, ModalOverlay, ModalRoot, Stack, Title } from "@mantine/core";
 import { useElementSize, useViewportSize } from "@mantine/hooks";
 import { IconPlayerPlay, IconCalendar } from "@tabler/icons-react";
 import dayjs from "dayjs";
@@ -34,7 +34,7 @@ import { statusBarBlurHeight, statusBarBlurOverlap, useSafeAreaInsetTop } from "
 
 
 const headerHeight = 130;
-const topOffeset = 150;
+const backdropBaseHeight = 150;
 // offset of the close button and the badges from the top of the modal when it is scrolled
 const stickyTop = 16;
 const closeButtonSize = 28;
@@ -55,11 +55,9 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
   });
 
 
-  const { width: viewportWidth, height: viewportHeight } = useViewportSize();
+  const { width: viewportWidth } = useViewportSize();
   const viewportSize = useContext(ViewportSizeContext);
   const [scrollY, setScrollY] = useState(0);
-  const { ref: posterRef, height: posterHeight } = useElementSize();
-  const [carouselHeight, setCarouselHeight] = useState(0);
   const [scrollContainer, setScrollContainer] = useState<HTMLDivElement | null>(null);
 
   const fullScreen = viewportWidth < 600;
@@ -70,7 +68,7 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
   const topInset = statusBarHeight > 0 ? statusBarHeight + statusBarBlurHeight : 0;
   // how far the header is moved down to make room for the backdrop below the status bar
   const headerShift = topInset;
-  const backdropHeight = topOffeset + headerShift;
+  const backdropHeight = backdropBaseHeight + headerShift;
   // the badges of the stuck header sit right below the blurred band
   const contentTop = topInset > 0 ? topInset : stickyTop;
   const closeButtonTop = contentTop + (badgeHeight - closeButtonSize) / 2;
@@ -94,13 +92,6 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
   // until the header gets its background and covers it
   const backdropBand = hasBackdrop && topInset > 0;
 
-  const getHeight = useCallback(() =>
-    !viewportSize || viewportSize >= posterBreakpoint
-      ? Math.max(carouselHeight + 222, posterHeight + 66) - topOffeset
-      : Math.max(carouselHeight + 222, viewportHeight) - topOffeset,
-    [carouselHeight, posterHeight, viewportHeight, viewportSize]
-  );
-
   return movieId !== null &&
     <ModalRoot
       size={Math.min(viewportWidth * 0.8, 1280)}
@@ -115,7 +106,6 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
       <ModalOverlay blur={3} backgroundOpacity={0.55} />
       {movieLoading ? <Center><Loader /></Center> : movie && <ModalContent
         ref={setScrollContainer}
-        style={{ display: "flex", flexDirection: "column" }}
         bg="var(--mantine-color-body)"
         onScroll={(e: React.UIEvent<HTMLDivElement>) => {
           setScrollY(e.currentTarget.scrollTop);
@@ -144,35 +134,24 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
           bgp="center"
           style={band ? { zIndex: 1, clipPath: `inset(0 0 ${backdropHeight - backdropBandHeight}px 0)` } : undefined}
         />)}
-        <Box key="header">
-          {scrollY >= headerHeight && <Overlay
-            pos="sticky"
-            top={0}
-            left={0}
-            color="var(--mantine-color-body)"
-            backgroundOpacity={1}
-          />}
-          <Overlay
-            gradient={"linear-gradient(0deg, var(--mantine-color-body) 13%, rgba(0, 0, 0, 0) 100%)"}
-            top={topInset}
-            h={headerHeight + 20 + headerShift - topInset}
-            style={{
-              zIndex: 0,
-            }} />
-          <Box h={getHeight()} pos="absolute" top={backdropHeight}
-            w="100%"
-            bg="var(--mantine-color-body)" />
-        </Box>
+        {/* Keep the backdrop outside the flex layout so a long schedule cannot shrink it.
+            The fade and solid fill scroll with the content and end at its actual bottom. */}
         <Group
+          pos="relative"
           wrap="nowrap"
           align="start"
-          style={{ flex: "1 0 auto" }}
-          mt={hasBackdrop ? "md" : 0}
-          mb={fullScreen ? 0 : "md"}
+          mih={fullScreen ? "100%" : undefined}
+          pt={hasBackdrop ? "md" : 0}
+          pb={fullScreen ? 0 : "md"}
           gap={0}
+          style={{
+            background: hasBackdrop
+              ? `linear-gradient(transparent ${topInset}px, var(--mantine-color-body) ${topInset + headerHeight}px)`
+              : undefined,
+          }}
         >
           {viewportSize && viewportSize >= posterBreakpoint &&
-            <Card ref={posterRef} ml="md" withBorder shadow="xl" w="20%" pos="sticky" top={16}>
+            <Card ml="md" withBorder shadow="xl" w="20%" pos="sticky" top={16}>
               <CardSection>
                 <MoviePosterImage aria-label="Poster" posterUrl={movie.posterUrl} title={movie.title} isLocal={movie.tmdbId === null} />
               </CardSection>
@@ -201,7 +180,7 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
               top={headerStickyTop}
               style={{
                 zIndex: 2,
-                transition: "background-color 150ms ease",
+                transition: headerFilled ? undefined : "background-color 150ms ease",
                 backgroundColor: headerFilled ? "var(--mantine-color-body)" : "transparent",
                 // covers the status bar once the backdrop is hidden (the header's top is above the modal when stuck)
                 ...((headerFilled || !hasBackdrop) && {
@@ -261,7 +240,7 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
                 <Divider />
               </Stack>
             </Group>
-            <ScreeningCarousel movieId={movieId} startDate={startDate} onHeightUpdated={setCarouselHeight} scrollContainer={scrollContainer} stickyHeaderBottom={stickyHeaderBottom} />
+            <ScreeningCarousel movieId={movieId} startDate={startDate} scrollContainer={scrollContainer} stickyHeaderBottom={stickyHeaderBottom} />
           </Stack>
         </Group>
       </ModalContent>}
