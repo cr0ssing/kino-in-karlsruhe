@@ -124,8 +124,8 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       '@types/node-cron':
-        specifier: ^3.0.11
-        version: 3.0.11
+        specifier: ^4.6.0
+        version: 4.6.0
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
@@ -1238,8 +1238,9 @@ packages:
     resolution: {integrity: sha512-zmPitbQ8+6zNutpwgcQuLcsEpn/Cj54Kbn7L5pX0Os5kdWplB7xPgEh/g+SWOB/qmows2gpuCaPyduq8ZZRnxA==}
     deprecated: This is a stub types definition. minimatch provides its own type definitions, so you do not need this installed.
 
-  '@types/node-cron@3.0.11':
-    resolution: {integrity: sha512-0ikrnug3/IyneSHqCBeslAhlK2aBfYek1fGo4bP4QnZPmiqSGRK+Oy7ZMisLWkesffJvQ1cqAcBnJC+8+nxIAg==}
+  '@types/node-cron@4.6.0':
+    resolution: {integrity: sha512-W+qhXKkYVo4sZhZ/cDDP/pkgQFNGyQ805+kTYOCz9BOoMiZphFr31gpWur6LY2BdgN9n0gDINbMyo3b102tj+A==}
+    deprecated: This is a stub types definition. node-cron provides its own type definitions, so you do not need this installed.
 
   '@types/node@26.6.12':
     resolution: {integrity: sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==}
@@ -4518,7 +4519,9 @@ snapshots:
     dependencies:
       minimatch: 3.1.5
 
-  '@types/node-cron@3.0.11': {}
+  '@types/node-cron@4.6.0':
+    dependencies:
+      node-cron: 4.6.0
 
   '@types/node@26.6.12':
     dependencies:
