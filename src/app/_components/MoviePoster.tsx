@@ -20,12 +20,16 @@
 import { ActionIcon, alpha, Card, CardSection, Overlay, Tooltip, Image } from "@mantine/core";
 import type { Movie } from "~/../prisma/generated/prisma/client";
 import { IconCheck } from "@tabler/icons-react";
+import { useEffect, useRef } from "react";
+import styles from "./MoviePoster.module.css";
 
 function fallbackURL(title: string) {
   return `https://placehold.co/400x600?text=${encodeURIComponent(title)}`;
 }
 
 type MoviePosterProps = {
+  highlighted: boolean;
+  scrollToHighlight?: boolean;
   movie: MovieElement;
   filteredMoviesCount: number;
   moviesCount: number;
@@ -46,9 +50,19 @@ export function MoviePosterImage({ posterUrl, title, isLocal }: { posterUrl: str
   />
 }
 
-export default function MoviePoster({ movie, filteredMoviesCount, moviesCount, toggleMovie, openMovieModal }: MoviePosterProps) {
+export default function MoviePoster({ highlighted, scrollToHighlight, movie, filteredMoviesCount, moviesCount, toggleMovie, openMovieModal }: MoviePosterProps) {
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (highlighted && scrollToHighlight) {
+      card.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [highlighted, scrollToHighlight]);
+
   return <Tooltip label={movie.title}>
     <Card
+      ref={card}
+      aria-current={highlighted || undefined}
+      className={highlighted ? styles.highlighted : undefined}
       withBorder
       onClick={() => openMovieModal(movie.id)}
       style={{ cursor: "pointer" }}

@@ -23,31 +23,48 @@ import type { Movie } from "~/../prisma/generated/prisma/client";
 import { IconExclamationMark, IconSearch } from "@tabler/icons-react";
 import { useState } from "react";
 
-export default function MovieSearchInput({ movies, scrollToIndex }: { movies: Movie[], scrollToIndex: (index: number) => void }) {
+export function useMovieSearch(movies: Movie[]) {
   const [search, setSearch] = useState("");
-  const [notFound, setNotFound] = useState(false);
-  const debouncedSearch = useDebouncedCallback(async (search: string) => {
-    if (!search) {
-      setNotFound(false);
-      return;
-    }
-    const movieIndex = movies.findIndex(m => m.title.toLowerCase().includes(search.toLowerCase()));
-    if (movieIndex === -1) {
-      setNotFound(true);
-    } else {
-      setNotFound(false);
-      scrollToIndex(movieIndex);
-    }
+  const [query, setQuery] = useState("");
+  const [result, setResult] = useState(0);
+  const debouncedSearch = useDebouncedCallback((value: string) => {
+    setQuery(value);
+    setResult(0);
   }, 200);
 
-  return (
+  const matches = query
+    ? movies.flatMap((movie, index) => movie.title.toLowerCase().includes(query) ? [index] : [])
+    : [];
+  const searchIndex = matches[result] ?? matches[0] ?? -1;
+
+  function changeSearch(value: string) {
+    setSearch(value);
+    const normalized = value.trim().toLowerCase();
+    debouncedSearch.cancel();
+    if (normalized !== query) debouncedSearch(normalized);
+    if (!normalized) debouncedSearch.flush();
+  }
+
+  function nextResult() {
+    if (search.trim().toLowerCase() !== query) {
+      debouncedSearch.flush();
+    } else if (matches.length) {
+      setResult((matches.indexOf(searchIndex) + 1) % matches.length);
+    }
+  }
+
+  const notFound = query !== "" && searchIndex === -1;
+  const movieSearch = (
     <TextInput
       placeholder="Film suchen"
       size="xs"
       value={search}
-      onChange={e => {
-        setSearch(e.currentTarget.value);
-        debouncedSearch(e.currentTarget.value);
+      onChange={e => changeSearch(e.currentTarget.value)}
+      onKeyDown={e => {
+        if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          nextResult();
+        }
       }}
       leftSection={notFound ?
         <Tooltip label="Film nicht gefunden">
@@ -56,8 +73,9 @@ export default function MovieSearchInput({ movies, scrollToIndex }: { movies: Mo
         <IconSearch size={16} />}
       rightSection={search &&
         <Tooltip label="Eingabe löschen">
-          <CloseButton size={16} variant="transparent" onClick={() => { setSearch(""); setNotFound(false); }} />
+          <CloseButton size={16} variant="transparent" onClick={() => changeSearch("")} />
         </Tooltip>}
     />
   );
+  return { movieSearch, searchIndex };
 }

@@ -39,15 +39,12 @@ export default function MovieCarousel({ searchIndex, movies, filteredMovies, tog
   const [emblaApi, setEmblaApi] = useState<EmblaCarouselType | null>(null);
 
   useEffect(() => {
-    if (!emblaApi || searchIndex === -1) return;
-    emblaApi.scrollTo(searchIndex);
-  }, [searchIndex, emblaApi]);
+    emblaApi?.scrollTo(0);
+  }, [movies, emblaApi]);
 
   useEffect(() => {
-    if (emblaApi) {
-      emblaApi.scrollTo(0);
-    }
-  }, [movies, emblaApi]);
+    if (searchIndex !== -1) emblaApi?.scrollTo(searchIndex);
+  }, [searchIndex, movies, emblaApi]);
 
   return (
     <>
@@ -65,9 +62,10 @@ export default function MovieCarousel({ searchIndex, movies, filteredMovies, tog
           dragFree: movies.length > toShow,
         }}
       >
-        {movies.map(movie => ({ ...movie, enabled: filteredMovies.includes(movie.id) })).map((movie) => (
+        {movies.map(movie => ({ ...movie, enabled: filteredMovies.includes(movie.id) })).map((movie, index) => (
           <CarouselSlide key={movie.id}>
             <MoviePoster
+              highlighted={index === searchIndex}
               movie={movie}
               filteredMoviesCount={filteredMovies.length}
               moviesCount={movies.length}

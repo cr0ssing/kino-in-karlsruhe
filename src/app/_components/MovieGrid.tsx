@@ -20,17 +20,18 @@
 import { SimpleGrid } from "@mantine/core";
 import type { Movie } from "~/../prisma/generated/prisma/client";
 import MoviePoster from "./MoviePoster";
-import { useViewportSize } from "@mantine/hooks";
+import { useViewportWidth } from "./ViewportSizeContext";
 
 interface MovieGridProps {
+  searchIndex: number;
   movies: Movie[];
   filteredMovies: number[];
   toggleMovie: (movieId: number) => void;
   openMovieModal: (movieId: number) => void;
 }
 
-export default function MovieGrid({ movies, filteredMovies, toggleMovie, openMovieModal }: MovieGridProps) {
-  const { width } = useViewportSize();
+export default function MovieGrid({ searchIndex, movies, filteredMovies, toggleMovie, openMovieModal }: MovieGridProps) {
+  const width = useViewportWidth();
 
   // Use the same widths as in MovieCarousel
   const posterWidth = width >= 1400 ? 150
@@ -55,9 +56,11 @@ export default function MovieGrid({ movies, filteredMovies, toggleMovie, openMov
         justifyContent: 'center'
       }}
     >
-      {movies.map(movie => ({ ...movie, enabled: filteredMovies.includes(movie.id) })).map((movie) => (
+      {movies.map(movie => ({ ...movie, enabled: filteredMovies.includes(movie.id) })).map((movie, index) => (
         <MoviePoster
           key={movie.id}
+          highlighted={index === searchIndex}
+          scrollToHighlight
           movie={movie}
           filteredMoviesCount={filteredMovies.length}
           moviesCount={movies.length}

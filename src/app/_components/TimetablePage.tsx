@@ -19,7 +19,7 @@
 
 "use client";
 
-import { use, useCallback, useEffect, useMemo, useState } from "react";
+import { use, useCallback, useEffect, useMemo } from "react";
 import { Box, Button, Group, Image, Stack, Switch, Title, Transition, ActionIcon, Tooltip } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import type { Cinema, Movie, Screening } from "~/../prisma/generated/prisma/client";
@@ -35,7 +35,7 @@ import ScreeningTimetable from "./ScreeningTimetable";
 import type { TimetableScreening } from "./timetableLayout";
 import MovieCarousel from "./MovieCarousel";
 import MovieGrid from "./MovieGrid";
-import MovieSearchInput from "./MovieSearchInput";
+import { useMovieSearch } from "./MovieSearchInput";
 import FilterButton from "./FilterButton";
 import { getViewportSize, useViewportWidth, ViewportSize, ViewportSizeContext } from "./ViewportSizeContext";
 import pullToRefreshStyles from "./pulltorefreshStyles";
@@ -104,8 +104,6 @@ export default function TimetablePage({ screenings: screeningsPromise, weekOffse
   const [toggleMovie, filteredMovies, setFilteredMovies] = useToggle(uniqueMovies.map(m => m.id),
     () => [filteredMoviesQuery, setFilteredMoviesQuery]);
 
-  const [searchIndex, setSearchIndex] = useState(-1);
-
   const filteredScreenings = useMemo(() => filteredByNewScreenings.filter(s => filteredMovies.includes(s.movieId)),
     [filteredByNewScreenings, filteredMovies]);
 
@@ -116,7 +114,7 @@ export default function TimetablePage({ screenings: screeningsPromise, weekOffse
     isShownAsNew(screening, weekStart) && (allMoviesShown || filteredMovies.includes(screening.movieId)),
     [isShownAsNew, allMoviesShown, filteredMovies]);
 
-  const movieSearch = <MovieSearchInput movies={uniqueMovies} scrollToIndex={setSearchIndex} />;
+  const { movieSearch, searchIndex } = useMovieSearch(uniqueMovies);
   const newSwitch = <Switch
     checked={showNewMovies}
     onChange={e => setShowNewMovies(e.target.checked)}
@@ -164,6 +162,7 @@ export default function TimetablePage({ screenings: screeningsPromise, weekOffse
             </Transition>}
           {showGrid ? (
             <MovieGrid
+              searchIndex={searchIndex}
               movies={uniqueMovies}
               filteredMovies={filteredMovies}
               toggleMovie={toggleMovie}
