@@ -52,9 +52,9 @@
 - [ ] add film description and maybe cast and crew to movie modal
 - [x] tooltip for properties on movie modal screening
 - [ ] add properties filter
-- [ ] enable moving to next search result by hitting enter
+- [x] enable moving to next search result by hitting enter
 - [ ] more granular suspense with skeletons
 - [ ] investigate optimizing image loading
 - [x] swipe gestures for touch
-- [ ] auto reloading for PWA
-- [ ] fix bug where scrolling in movie modal persists when new movie is opened
+- [x] auto reloading for PWA
+- [x] fix bug where scrolling in movie modal persists when new movie is opened

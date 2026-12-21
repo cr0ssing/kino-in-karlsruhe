@@ -20,6 +20,25 @@ on:
   push:
     branches:
       - main
+    # Path filters apply to main. Version tags still publish release images.
+    paths:
+      - .github/workflows/build-and-push-ghcr.yaml
+      - Dockerfile
+      - .dockerignore
+      - package.json
+      - pnpm-lock.yaml
+      - package-lock.json
+      - yarn.lock
+      - .npmrc
+      - next.config.js
+      - postcss.config.js
+      - tsconfig.json
+      - prisma.config.ts
+      - prisma/**
+      - public/**
+      - pwa/**
+      - src/**
+      - "!**/*.md"
     tags:
       - v*
 env:
