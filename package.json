@@ -42,7 +42,7 @@
     "@trpc/client": "^11.29.5",
     "@trpc/react-query": "^11.29.5",
     "@trpc/server": "^11.29.5",
-    "calendar-link": "^2.11.7",
+    "calendar-link": "^2.12.0",
     "cheerio": "^1.2.0",
     "dayjs": "^1.11.23",
     "embla-carousel": "8.6.0",
