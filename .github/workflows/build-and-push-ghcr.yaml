@@ -46,6 +46,7 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 permissions:
+  actions: read
   contents: read
   packages: write
 
@@ -59,13 +60,6 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    # Each matrix leg sets only its own digest.
-    outputs:
-      amd64: ${{ steps.digest.outputs.amd64 }}
-      arm64: ${{ steps.digest.outputs.arm64 }}
-      # Both builds generate the same tags and repository description.
-      tags: ${{ steps.meta.outputs.tags }}
-      description: ${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.description'] }}
     steps:
       # Pull BuildKit during checkout. Hosted runners are discarded after the job.
       - name: Start native builder
@@ -109,23 +103,36 @@ jobs:
           annotations: ${{ steps.meta.outputs.annotations }}
           outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
 
-      - name: Record platform digest
-        id: digest
-        run: echo "${{ matrix.arch }}=${{ steps.build.outputs.digest }}" >> "$GITHUB_OUTPUT"
+      # Hand the digest to the other runner without starting a third job.
+      # Re-run both jobs together so retries never publish a previous attempt.
+      - name: Save ARM64 digest
+        if: matrix.arch == 'arm64'
+        run: echo "${{ steps.build.outputs.digest }}" > "$RUNNER_TEMP/arm64.digest"
 
-  publish:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
+      - name: Share ARM64 digest
+        if: matrix.arch == 'arm64'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: arm64-digest-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/arm64.digest
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Publish multi-platform image
+        if: matrix.arch == 'amd64'
+        timeout-minutes: 5
         env:
-          AMD64: ${{ needs.build.outputs.amd64 }}
-          ARM64: ${{ needs.build.outputs.arm64 }}
+          AMD64: ${{ steps.build.outputs.digest }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAGS: ${{ needs.build.outputs.tags }}
-          DESCRIPTION: ${{ needs.build.outputs.description }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+          DESCRIPTION: ${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.description'] }}
         run: |
-          echo "$GH_TOKEN" | docker login "$REGISTRY" -u "$GITHUB_ACTOR" --password-stdin
+          # The jobs run in parallel, so ARM64 may still be building.
+          until gh run download "$GITHUB_RUN_ID" --name "arm64-digest-$GITHUB_RUN_ATTEMPT" --dir "$RUNNER_TEMP/digests"; do
+            sleep 2
+          done
+          ARM64=$(cat "$RUNNER_TEMP/digests/arm64.digest")
+          [[ "$ARM64" =~ ^sha256:[0-9a-f]{64}$ ]]
           image="$REGISTRY/$IMAGE_NAME"
           tags=()
           while IFS= read -r tag; do
