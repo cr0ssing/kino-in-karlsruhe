@@ -26,7 +26,8 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml .npmrc* prisma.config.ts ./
 COPY prisma/schema.prisma ./prisma/schema.prisma
 COPY prisma/generated ./prisma/generated
-RUN npm i -g corepack@latest && corepack enable pnpm && pnpm install --frozen-lockfile
+RUN npm install --global --no-audit --no-fund "$(node -p "require('./package.json').packageManager")" \
+    && pnpm install --frozen-lockfile
 
 # Rebuild the source code only when needed
 FROM deps AS builder

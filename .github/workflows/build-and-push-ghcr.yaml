@@ -41,6 +41,7 @@ on:
       - v*
 env:
   REGISTRY: ghcr.io
+  DOCKER_BUILD_RECORD_UPLOAD: "false"
 
   # github.repository as <account>/<repo>
   IMAGE_NAME: ${{ github.repository }}
