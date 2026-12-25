@@ -19,7 +19,7 @@
 import { useContext, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Badge, Box, Card, CardSection, CloseButton, Divider, Group, ModalContent, ModalOverlay, ModalRoot, Stack, Title } from "@mantine/core";
-import { useElementSize, useViewportSize } from "@mantine/hooks";
+import { useElementSize } from "@mantine/hooks";
 import { IconPlayerPlay, IconCalendar } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import "dayjs/locale/de";
@@ -29,7 +29,7 @@ import type { Movie } from "~/../prisma/generated/prisma/client";
 import { localImage, tmdbImage } from "./artwork";
 
 import { MoviePosterImage } from "./MoviePoster";
-import { ViewportSize, ViewportSizeContext } from "./ViewportSizeContext";
+import { useViewportWidth, ViewportSize, ViewportSizeContext } from "./ViewportSizeContext";
 import ScreeningCarousel from "./ScreeningCarousel";
 import { statusBarBlurHeight, statusBarBlurOverlap, useSafeAreaInsetTop } from "./useSafeAreaInsetTop";
 
@@ -51,7 +51,7 @@ const posterBreakpoint = ViewportSize.tight;
 export default function MovieModal({ movie, close }: { movie: Movie, close: () => void }) {
   const startDate = useMemo(() => dayjs().startOf('day').toDate(), []);
 
-  const { width: viewportWidth } = useViewportSize();
+  const viewportWidth = useViewportWidth();
   const viewportSize = useContext(ViewportSizeContext);
   const [scrollY, setScrollY] = useState(0);
   const [scrollContainer, setScrollContainer] = useState<HTMLDivElement | null>(null);

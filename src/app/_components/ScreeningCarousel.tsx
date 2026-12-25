@@ -19,7 +19,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Carousel, CarouselSlide } from "@mantine/carousel";
-import { ActionIcon, alpha, Box, Card, CardSection, Flex, lighten, Skeleton, LoadingOverlay, Stack, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, alpha, Box, Card, CardSection, Flex, lighten, Skeleton, Stack, Text, Tooltip } from "@mantine/core";
 import { useDisclosure, useMediaQuery } from "@mantine/hooks";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import type { EmblaCarouselType } from "embla-carousel";
@@ -197,6 +197,7 @@ export default function ScreeningCarousel({ movieId, startDate, scrollContainer,
     }
   }, [embla, hasNextPage, screeningsByDay.length, syncControls]);
 
+  const [waitingForNext, setWaitingForNext] = useState(false);
   const handleNext = useCallback(() => {
     if (!embla) {
       return;
@@ -206,8 +207,11 @@ export default function ScreeningCarousel({ movieId, startDate, scrollContainer,
       embla.slidesInView().includes(screeningsByDay.length - 1) || !embla.canScrollNext();
 
     if (hasNextPage && isAtLoadedEnd) {
-      void fetchNextPage().then(() => {
+      // A prefetch may already be in progress. Wait for it without restarting the request.
+      setWaitingForNext(true);
+      void fetchNextPage({ cancelRefetch: false }).then(() => {
         requestAnimationFrame(() => {
+          setWaitingForNext(false);
           embla.scrollNext();
           syncControls(embla.selectedScrollSnap(), embla);
         });
@@ -300,6 +304,7 @@ export default function ScreeningCarousel({ movieId, startDate, scrollContainer,
               transition: "opacity 150ms ease",
             } : undefined),
           }}
+          loading={direction === "next" && waitingForNext}
           disabled={disabled}
           onClick={direction === "previous" ? handlePrev : handleNext}
           aria-label={direction === "previous" ? "Vorherige Tage" : "Nächste Tage"}
@@ -339,11 +344,13 @@ export default function ScreeningCarousel({ movieId, startDate, scrollContainer,
       cinema={screening.cinema}
       properties={screening.properties}
     />}
+    {/* Only the initial request needs a placeholder. Prefetching more days must leave the cards visible. */}
     {screeningsLoading ?
-      <Flex mx="auto" w="calc(100% - 80px - 2 * var(--mantine-spacing-md))" maw={dayAmount * (columnWidth + 10)} gap="xs" style={{ overflow: "hidden" }} role="status" aria-label="Vorführungen werden geladen">
+      <Flex mx="auto" w={compact ? "100%" : "calc(100% - 80px - 2 * var(--mantine-spacing-md))"}
+        pl={compact ? sideMargin : 0} maw={dayAmount * (columnWidth + dayGap)} gap={dayGap} style={{ overflow: "hidden" }} role="status" aria-label="Vorführungen werden geladen">
         {Array.from({ length: dayAmount }, (_, index) =>
-          <Stack key={index} gap="xs" miw={columnWidth}>
-            <Skeleton height={24} />
+          <Stack key={index} gap={dayGap} miw={columnWidth}>
+            <Skeleton height={dayHeaderHeight} />
             <Skeleton height={85} />
           </Stack>
         )}
@@ -352,9 +359,6 @@ export default function ScreeningCarousel({ movieId, startDate, scrollContainer,
         {screeningsByDay.length > 0 ?
           <>
             {!compact && carouselControl("previous")}
-            {/* The loading overlay must stay outside of the carousel: embla treats every child of its
-                container as a slide, so mounting the overlay there reinitializes the carousel while it
-                scrolls and makes it jump back to the first day. */}
             <Box pos="relative" display="flex" maw={compact ? "100%" : "calc(100% - 80px)"}>
               <Carousel
                 slideSize={columnWidth}
@@ -430,7 +434,6 @@ export default function ScreeningCarousel({ movieId, startDate, scrollContainer,
               </Carousel>
               {compact && carouselControl("previous")}
               {compact && carouselControl("next")}
-              <LoadingOverlay overlayProps={{ center: true }} visible={isFetching} />
             </Box>
 
             {!compact && carouselControl("next")}
