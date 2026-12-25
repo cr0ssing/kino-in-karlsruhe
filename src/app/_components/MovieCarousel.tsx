@@ -66,6 +66,7 @@ export default function MovieCarousel({ searchIndex, movies, filteredMovies, tog
           <CarouselSlide key={movie.id}>
             <MoviePoster
               highlighted={index === searchIndex}
+              eager={index < 3}
               movie={movie}
               filteredMoviesCount={filteredMovies.length}
               moviesCount={movies.length}

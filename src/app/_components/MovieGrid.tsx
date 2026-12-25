@@ -17,10 +17,9 @@
  * along with kino-in-karlsruhe. If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { SimpleGrid } from "@mantine/core";
+import styles from "./Posters.module.css";
 import type { Movie } from "~/../prisma/generated/prisma/client";
 import MoviePoster from "./MoviePoster";
-import { useViewportWidth } from "./ViewportSizeContext";
 
 interface MovieGridProps {
   searchIndex: number;
@@ -31,36 +30,15 @@ interface MovieGridProps {
 }
 
 export default function MovieGrid({ searchIndex, movies, filteredMovies, toggleMovie, openMovieModal }: MovieGridProps) {
-  const width = useViewportWidth();
-
-  // Use the same widths as in MovieCarousel
-  const posterWidth = width >= 1400 ? 150
-    : width >= 1200 ? 140
-      : width >= 992 ? 130
-        : width >= 768 ? 120
-          : width >= 576 ? 110
-            : width >= 400 ? (width - 7 * 8) / 5
-              : (width - 7 * 8) / 4;
-
-  // Calculate how many posters can fit in a row
-  const cols = Math.floor(width / (posterWidth + 8)); // 8 is the gap between posters
-
   return (
-    <SimpleGrid
-      cols={cols}
-      spacing="sm"
-      verticalSpacing="sm"
-      style={{
-        display: 'grid',
-        gridTemplateColumns: `repeat(${cols}, ${posterWidth}px)`,
-        justifyContent: 'center'
-      }}
-    >
+    <div className={styles.grid}>
       {movies.map(movie => ({ ...movie, enabled: filteredMovies.includes(movie.id) })).map((movie, index) => (
         <MoviePoster
           key={movie.id}
           highlighted={index === searchIndex}
           scrollToHighlight
+          grid
+          eager={index < 4}
           movie={movie}
           filteredMoviesCount={filteredMovies.length}
           moviesCount={movies.length}
@@ -68,6 +46,6 @@ export default function MovieGrid({ searchIndex, movies, filteredMovies, toggleM
           openMovieModal={openMovieModal}
         />
       ))}
-    </SimpleGrid>
+    </div>
   );
-} 
+}

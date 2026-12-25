@@ -18,14 +18,15 @@
  */
 import { useContext, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Badge, Box, Card, CardSection, Center, CloseButton, Divider, Group, Loader, ModalContent, ModalOverlay, ModalRoot, Stack, Title } from "@mantine/core";
+import { Badge, Box, Card, CardSection, CloseButton, Divider, Group, ModalContent, ModalOverlay, ModalRoot, Stack, Title } from "@mantine/core";
 import { useElementSize, useViewportSize } from "@mantine/hooks";
 import { IconPlayerPlay, IconCalendar } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import "dayjs/locale/de";
 import "dayjs/plugin/minMax";
 
-import { api } from "~/trpc/react";
+import type { Movie } from "~/../prisma/generated/prisma/client";
+import { localImage, tmdbImage } from "./artwork";
 
 import { MoviePosterImage } from "./MoviePoster";
 import { ViewportSize, ViewportSizeContext } from "./ViewportSizeContext";
@@ -47,13 +48,8 @@ const closeButtonGap = 16;
 const posterBreakpoint = ViewportSize.tight;
 
 
-export default function MovieModal({ movieId, close }: { movieId: number | null, close: () => void }) {
+export default function MovieModal({ movie, close }: { movie: Movie, close: () => void }) {
   const startDate = useMemo(() => dayjs().startOf('day').toDate(), []);
-
-  const { data: movie, isLoading: movieLoading } = api.movie.getById.useQuery({ id: movieId! }, {
-    enabled: movieId !== null,
-  });
-
 
   const { width: viewportWidth } = useViewportSize();
   const viewportSize = useContext(ViewportSizeContext);
@@ -78,7 +74,7 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
   const { ref: titleRef, height: titleHeight } = useElementSize();
   // the padding makes sure the stuck header also covers the area above the badges
   // without a backdrop there's no space reserved for it above the title
-  const hasBackdrop = !!movie?.backdropUrl;
+  const hasBackdrop = !!movie.backdropUrl;
   const headerBlockHeight = Math.max(hasBackdrop ? headerHeight + headerShift : 0, titleHeight + contentTop);
   const headerStickyTop = contentTop - (headerBlockHeight - titleHeight);
   const stickyHeaderBottom = headerStickyTop + headerBlockHeight;
@@ -94,10 +90,14 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
     ? Math.min(1, Math.max(0, (headerHeight - scrollY) / topInset))
     : 1;
 
-  return movieId !== null &&
+  const backdrop = movie.backdropUrl && (movie.tmdbId === null
+    ? localImage(movie.backdropUrl)
+    : tmdbImage(movie.backdropUrl, 1280));
+
+  return (
     <ModalRoot
       size={Math.min(viewportWidth * 0.8, 1280)}
-      opened={movie !== null}
+      opened
       onClose={close}
       centered
       fullScreen={fullScreen}
@@ -106,7 +106,7 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
       }}
     >
       <ModalOverlay blur={3} backgroundOpacity={0.55} />
-      {movieLoading ? <Center><Loader /></Center> : movie && <ModalContent
+      <ModalContent
         ref={setScrollContainer}
         bg="var(--mantine-color-body)"
         onScroll={(e: React.UIEvent<HTMLDivElement>) => {
@@ -121,7 +121,7 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
             the fade and the solid background below it scroll over it.
             Blend the pinned copy into the scrolling fade across the status bar blur. A hard clip
             leaves a visible seam as the gradient moves up behind the image. */}
-        {movie.backdropUrl && [false, ...(backdropBand ? [true] : [])].map(band => <Box
+        {backdrop && [false, ...(backdropBand ? [true] : [])].map(band => <Box
           key={band ? "backdrop-band" : "backdrop"}
           aria-hidden
           pos="sticky"
@@ -130,9 +130,7 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
           h={backdropHeight}
           opacity={backdropOpacity}
           mb={-backdropHeight}
-          bg={movie.tmdbId === null
-            ? `url(${movie.backdropUrl})`
-            : `url(https://image.tmdb.org/t/p/w1920_and_h800_multi_faces${movie.backdropUrl})`}
+          bg={`url(${backdrop})`}
           bgsz="cover"
           bgr="no-repeat"
           bgp="center"
@@ -161,7 +159,7 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
           {viewportSize && viewportSize >= posterBreakpoint &&
             <Card ml="md" withBorder shadow="xl" w="20%" pos="sticky" top={16}>
               <CardSection>
-                <MoviePosterImage aria-label="Poster" posterUrl={movie.posterUrl} title={movie.title} isLocal={movie.tmdbId === null} />
+                <MoviePosterImage eager sizes="(min-width: 1600px) 256px, 16vw" posterUrl={movie.posterUrl} title={movie.title} isLocal={movie.tmdbId === null} />
               </CardSection>
             </Card>}
           <Stack
@@ -248,9 +246,10 @@ export default function MovieModal({ movieId, close }: { movieId: number | null,
                 <Divider />
               </Stack>
             </Group>
-            <ScreeningCarousel movieId={movieId} startDate={startDate} scrollContainer={scrollContainer} stickyHeaderBottom={stickyHeaderBottom} />
+            <ScreeningCarousel movieId={movie.id} startDate={startDate} scrollContainer={scrollContainer} stickyHeaderBottom={stickyHeaderBottom} />
           </Stack>
         </Group>
-      </ModalContent>}
-    </ModalRoot >;
+      </ModalContent>
+    </ModalRoot>
+  );
 }

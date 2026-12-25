@@ -19,7 +19,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Carousel, CarouselSlide } from "@mantine/carousel";
-import { ActionIcon, alpha, Box, Card, CardSection, Center, Flex, lighten, Loader, LoadingOverlay, Stack, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, alpha, Box, Card, CardSection, Flex, lighten, Skeleton, LoadingOverlay, Stack, Text, Tooltip } from "@mantine/core";
 import { useDisclosure, useMediaQuery } from "@mantine/hooks";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import type { EmblaCarouselType } from "embla-carousel";
@@ -340,7 +340,14 @@ export default function ScreeningCarousel({ movieId, startDate, scrollContainer,
       properties={screening.properties}
     />}
     {screeningsLoading ?
-      <Center><Loader mt="sm" /></Center> :
+      <Flex mx="auto" w="calc(100% - 80px - 2 * var(--mantine-spacing-md))" maw={dayAmount * (columnWidth + 10)} gap="xs" style={{ overflow: "hidden" }} role="status" aria-label="Vorführungen werden geladen">
+        {Array.from({ length: dayAmount }, (_, index) =>
+          <Stack key={index} gap="xs" miw={columnWidth}>
+            <Skeleton height={24} />
+            <Skeleton height={85} />
+          </Stack>
+        )}
+      </Flex> :
       <Flex ref={setRowsElement} flex={1} justify="center" mx={compact ? 0 : sideMargin} gap="xs">
         {screeningsByDay.length > 0 ?
           <>

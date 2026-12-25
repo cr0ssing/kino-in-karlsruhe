@@ -1,0 +1,63 @@
+/**
+ * Copyright (C) 2024 Robin Lamberti.
+ *
+ * This file is part of kino-in-karlsruhe.
+ *
+ * kino-in-karlsruhe is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * kino-in-karlsruhe is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with kino-in-karlsruhe. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+.grid {
+  display: grid;
+  gap: var(--mantine-spacing-sm);
+  justify-content: center;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (min-width: 400px) {
+  .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+.row {
+  display: flex;
+  gap: var(--mantine-spacing-sm);
+  overflow: hidden;
+}
+
+.row > * {
+  flex: 0 0 calc((100% - 2 * var(--mantine-spacing-sm)) / 3);
+  aspect-ratio: 2 / 3;
+}
+
+/* Match the carousel slide widths, including its trailing gap. */
+@media (min-width: 36em) {
+  .row, .grid { --slide-width: 110px; }
+  .row > * { flex-basis: calc(var(--slide-width) - var(--mantine-spacing-sm)); }
+  .grid { grid-template-columns: repeat(auto-fit, var(--slide-width)); }
+}
+
+@media (min-width: 48em) {
+  .row, .grid { --slide-width: 120px; }
+}
+
+@media (min-width: 62em) {
+  .row, .grid { --slide-width: 130px; }
+}
+
+@media (min-width: 75em) {
+  .row, .grid { --slide-width: 140px; }
+}
+
+@media (min-width: 88em) {
+  .row, .grid { --slide-width: 150px; }
+}

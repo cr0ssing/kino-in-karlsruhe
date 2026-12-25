@@ -17,20 +17,20 @@
  * along with kino-in-karlsruhe. If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { ActionIcon, alpha, Card, CardSection, Overlay, Tooltip, Image } from "@mantine/core";
+import { ActionIcon, alpha, Card, CardSection, Overlay, Tooltip, Image, Box, Center, Text } from "@mantine/core";
 import type { Movie } from "~/../prisma/generated/prisma/client";
 import { IconCheck } from "@tabler/icons-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "./MoviePoster.module.css";
 
-function fallbackURL(title: string) {
-  return `https://placehold.co/400x600?text=${encodeURIComponent(title)}`;
-}
+import { localImage, tmdbImage } from "./artwork";
 
 type MoviePosterProps = {
   highlighted: boolean;
   scrollToHighlight?: boolean;
   movie: MovieElement;
+  grid?: boolean;
+  eager: boolean;
   filteredMoviesCount: number;
   moviesCount: number;
   toggleMovie: (movieId: number) => void;
@@ -39,18 +39,46 @@ type MoviePosterProps = {
 
 type MovieElement = Movie & { enabled: boolean };
 
-export function MoviePosterImage({ posterUrl, title, isLocal }: { posterUrl: string | null, title: string, isLocal: boolean }) {
-  return <Image
-    src={posterUrl
-      ? (!isLocal ? `https://image.tmdb.org/t/p/w440_and_h660_face${posterUrl}` : posterUrl)
-      : fallbackURL(title)}
-    fit="contain"
-    alt={title}
-    fallbackSrc={fallbackURL("Kein Poster")}
-  />
+const posterSizes = "(min-width: 88em) 150px, (min-width: 75em) 140px, (min-width: 62em) 130px, (min-width: 48em) 120px, (min-width: 36em) 110px";
+
+type PosterProps = {
+  posterUrl: string | null;
+  title: string;
+  isLocal: boolean;
+  eager: boolean;
+  sizes: string;
+};
+
+export function MoviePosterImage({
+  posterUrl, title, isLocal, eager,
+  sizes,
+}: PosterProps) {
+  const [failed, setFailed] = useState(false);
+
+  if (!posterUrl || failed) {
+    return <Center bg="var(--mantine-color-default-hover)" p="xs" style={{ aspectRatio: "2 / 3" }}>
+      <Text ta="center" size="sm" lineClamp={4} style={{ overflowWrap: "anywhere" }}>{title}</Text>
+    </Center>;
+  }
+
+  // Keep the placeholder behind the image so it can paint before hydration.
+  return <Box bg="var(--mantine-color-default-hover)" style={{ aspectRatio: "2 / 3" }}>
+    <Image
+      src={isLocal ? localImage(posterUrl) : tmdbImage(posterUrl, 342)}
+      srcSet={isLocal ? undefined : [154, 185, 342, 500]
+        .map(width => `${tmdbImage(posterUrl, width)} ${width}w`).join(", ")}
+      sizes={isLocal ? undefined : sizes}
+      loading={eager ? "eager" : "lazy"}
+      decoding="async"
+      fit="contain"
+      h="100%"
+      alt={title}
+      onError={() => setFailed(true)}
+    />
+  </Box>;
 }
 
-export default function MoviePoster({ highlighted, scrollToHighlight, movie, filteredMoviesCount, moviesCount, toggleMovie, openMovieModal }: MoviePosterProps) {
+export default function MoviePoster({ highlighted, scrollToHighlight, movie, grid, eager, filteredMoviesCount, moviesCount, toggleMovie, openMovieModal }: MoviePosterProps) {
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (highlighted && scrollToHighlight) {
@@ -68,7 +96,14 @@ export default function MoviePoster({ highlighted, scrollToHighlight, movie, fil
       style={{ cursor: "pointer" }}
     >
       <CardSection>
-        <MoviePosterImage posterUrl={movie.posterUrl} title={movie.title} isLocal={movie.tmdbId === null} />
+        <MoviePosterImage
+          key={movie.posterUrl}
+          eager={eager}
+          sizes={grid ? `${posterSizes}, (min-width: 400px) 20vw, 25vw` : `${posterSizes}, 33vw`}
+          posterUrl={movie.posterUrl}
+          title={movie.title}
+          isLocal={movie.tmdbId === null}
+        />
         {!movie.enabled && <Overlay color="rgb(255,255,255)" backgroundOpacity={0.7} zIndex={90} />}
         <Tooltip
           label={

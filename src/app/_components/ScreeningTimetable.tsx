@@ -30,6 +30,7 @@ import { useQueryState, createParser, parseAsArrayOf, parseAsInteger } from "nuq
 
 import { api } from "~/trpc/react";
 import { useToggle } from "../useToggle";
+import { TimetableSkeleton } from "./LoadingSkeletons";
 import TimetableHeader from "./TimetableHeader";
 import TimetableColumn from "./TimetableColumn";
 import CinemaCombobox from "./CinemaCombobox";
@@ -266,7 +267,7 @@ export default function ScreeningTimetable({ screenings, matchesMovieFilters, is
 
   return (
     !viewportSize ?
-      <Center><Loader /></Center>
+      <TimetableSkeleton />
       : <Stack>
         {isSmall ?
           <Group align="end">

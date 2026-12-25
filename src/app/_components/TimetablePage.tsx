@@ -126,7 +126,7 @@ export default function TimetablePage({ screenings: screeningsPromise, weekOffse
   const viewportWidth = useViewportWidth();
   const viewportSize = getViewportSize(viewportWidth);
 
-  const moviesById = useMemo(() => new Map(uniqueMovies.map(movie => [movie.id, movie])), [uniqueMovies]);
+  const selectedMovie = uniqueMovies.find(movie => movie.id === openedMovie);
 
   return (
     <ViewportSizeContext.Provider value={viewportSize}>
@@ -188,11 +188,11 @@ export default function TimetablePage({ screenings: screeningsPromise, weekOffse
               </ActionIcon>
             </Tooltip>
           </Group>
-          <MovieModal
-            key={openedMovie}
-            movieId={openedMovie !== null ? moviesById.get(openedMovie)!.id : null}
+          {selectedMovie && <MovieModal
+            key={selectedMovie.id}
+            movie={selectedMovie}
             close={() => setOpenedMovie(null)}
-          />
+          />}
         </Box>
 
         <Box>
