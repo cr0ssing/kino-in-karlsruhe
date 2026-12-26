@@ -1,5 +1,52 @@
 # Changelog
 
+## [1.9.0](https://github.com/cr0ssing/kino-in-karlsruhe/compare/v1.8.0...v1.9.0) (2026-12-26)
+
+
+### Features
+
+* add offline PWA support ([a59c3a5](https://github.com/cr0ssing/kino-in-karlsruhe/commit/a59c3a5e1c6bef711c3d69b4a259e9105f11e2e0))
+* highlight movie search results and cycle through matches with Enter ([813770c](https://github.com/cr0ssing/kino-in-karlsruhe/commit/813770ceae572e968359c916a5d31a4bcaf651f6))
+* make the screening carousel easier to swipe on phones ([3330176](https://github.com/cr0ssing/kino-in-karlsruhe/commit/3330176871b964260324c939bf3ccda5f5cf2151))
+* mark current time and improve screening navigation ([4e629e4](https://github.com/cr0ssing/kino-in-karlsruhe/commit/4e629e4d217d95a5284b54051092c5d995f30204))
+* migrated to tailwind v4 ([f5cb42a](https://github.com/cr0ssing/kino-in-karlsruhe/commit/f5cb42ac6a9bfaed2e2c60734b6a6e1a03384703))
+* navigate between weeks with day arrows ([d7d22a8](https://github.com/cr0ssing/kino-in-karlsruhe/commit/d7d22a818159ade14c78616525c5a60a6eaf0020))
+* show the cinema icon at PWA launch and preload navigations ([3aaf52a](https://github.com/cr0ssing/kino-in-karlsruhe/commit/3aaf52a7f2a2fbaef75ffc8b42d67ab5383293f3))
+* swipe between days and weeks on touch devices ([11b19de](https://github.com/cr0ssing/kino-in-karlsruhe/commit/11b19debf0bb83e7ddc586231648115d168f664a))
+* update mantine to v8 ([5de6058](https://github.com/cr0ssing/kino-in-karlsruhe/commit/5de6058caf821434f6cfae5ec382122d4df3cb5d))
+* updated github actions versions ([b011ff3](https://github.com/cr0ssing/kino-in-karlsruhe/commit/b011ff3aee069442cc1e2af2bd7badf45e04533b))
+* updating prisma version ([648e489](https://github.com/cr0ssing/kino-in-karlsruhe/commit/648e48947d79074ff26a56c51460d56d4e20d729))
+* updating several dependencies ([648e489](https://github.com/cr0ssing/kino-in-karlsruhe/commit/648e48947d79074ff26a56c51460d56d4e20d729))
+* welcome back Universum ([a542461](https://github.com/cr0ssing/kino-in-karlsruhe/commit/a54246108b053c17fcce50363ce1bd40142ddd6d))
+
+
+### Bug Fixes
+
+* adapt filmpalast crawler ([9365299](https://github.com/cr0ssing/kino-in-karlsruhe/commit/936529946e6e1f5688307625b0d2e835e15e4f76))
+* adapt Kinemathek crawler to new website ([ddd72c1](https://github.com/cr0ssing/kino-in-karlsruhe/commit/ddd72c1d82b14685a08133d1e7cec63e0fa4d7fc))
+* avoid double tmdbId in crawler ([262943c](https://github.com/cr0ssing/kino-in-karlsruhe/commit/262943cfc1f2d531536727b56d88fdf6caae6b4e))
+* blend the movie backdrop into the safe area while scrolling ([7ff2655](https://github.com/cr0ssing/kino-in-karlsruhe/commit/7ff26552b689615f9137a52454b5e609c3c8d45a))
+* deactive crawler - RIP Universum ([17e2171](https://github.com/cr0ssing/kino-in-karlsruhe/commit/17e2171e1206f2c589c6477055493faebb839b76))
+* keep backdrop fixed while scrolling the movie modal ([e97a26b](https://github.com/cr0ssing/kino-in-karlsruhe/commit/e97a26bff3b6db2e3b208843848359874143e788))
+* keep content clear of the iOS status bar blur ([47337fa](https://github.com/cr0ssing/kino-in-karlsruhe/commit/47337face4f438f6b9f3777cfda6d88effdf3f73))
+* keep modal controls aligned while scrolling ([59a1733](https://github.com/cr0ssing/kino-in-karlsruhe/commit/59a17335e6047054bb06a75c498acb4472dfd2ff))
+* keep movie screenings visible during background pagination ([b13e843](https://github.com/cr0ssing/kino-in-karlsruhe/commit/b13e843f8dc31a82d657b44a7662ff82e990c655))
+* keep screening arrows centered and extend the carousel swipe area ([66a0e3e](https://github.com/cr0ssing/kino-in-karlsruhe/commit/66a0e3ef1f61bf646b214dd415c121278171d742))
+* keep screening carousel position when loading more days ([b72561e](https://github.com/cr0ssing/kino-in-karlsruhe/commit/b72561ed77b1b82796cd8af90d448bed318ec556))
+* keep screening carousel position when more days load ([1e903f6](https://github.com/cr0ssing/kino-in-karlsruhe/commit/1e903f67c268b9a5592e2ea64e88a567fc54ce77))
+* keep screening day headers sticky in the modal ([e2bec2d](https://github.com/cr0ssing/kino-in-karlsruhe/commit/e2bec2d942b67c49479fbce019e94fb7fabe2202))
+* make impressum server compatible ([4725789](https://github.com/cr0ssing/kino-in-karlsruhe/commit/4725789b525706d144490e3efc577ff04f0b5ca7))
+* preserve movie backdrops and reset modal scroll state between films ([9e5cfd4](https://github.com/cr0ssing/kino-in-karlsruhe/commit/9e5cfd4abbe21ae43f01b71b480b178aded7969f))
+* respect iOS safe areas in installed PWA ([698a8f0](https://github.com/cr0ssing/kino-in-karlsruhe/commit/698a8f0f41ab04740087453d115f06696694987c))
+* schedule crawls once and replace screenings atomically ([6a70642](https://github.com/cr0ssing/kino-in-karlsruhe/commit/6a706429b1331b5aacaf9e8db870901c95211b47))
+* strip "Frühstückskino" prefix from Schauburg movie titles ([95d0fe4](https://github.com/cr0ssing/kino-in-karlsruhe/commit/95d0fe4f096cdbc83150c4bd85d27e61e44b097c))
+* update Node.js to 26.15.1 ([9b5258f](https://github.com/cr0ssing/kino-in-karlsruhe/commit/9b5258f153a084476c820853864aaac96779b240))
+
+
+### Performance Improvements
+
+* load responsive posters, stream skeletons and reuse weekly movie data ([3601cfa](https://github.com/cr0ssing/kino-in-karlsruhe/commit/3601cfab233071eb91cf2965d9aceb070be3ce61))
+
 ## [1.8.0](https://github.com/cr0ssing/kino-in-karlsruhe/compare/v1.7.0...v1.8.0) (2025-12-09)
 
 
