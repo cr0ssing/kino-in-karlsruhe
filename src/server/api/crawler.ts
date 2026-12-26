@@ -18,6 +18,7 @@
  */
 
 import { Prisma, type Movie } from "~/../prisma/generated/prisma/client";
+import { Client } from "pg";
 import { load } from "cheerio";
 import dayjs from "dayjs";
 import minMax from "dayjs/plugin/minMax";
@@ -90,6 +91,26 @@ async function setMovieTmdbId(movieId: number, tmdbId: number | null) {
 }
 
 export async function run() {
+  // A dedicated session holds the lock across network requests without an open transaction.
+  const session = new Client({ connectionString: env.DATABASE_URL });
+  session.on("error", error => console.error("Crawler lock connection failed", error));
+  await session.connect();
+  try {
+    const { rows } = await session.query<{ acquired: boolean }>(
+      "SELECT pg_try_advisory_lock(hashtext('kino-in-karlsruhe:crawler')) AS acquired"
+    );
+    if (!rows[0]?.acquired) {
+      console.log("Skipping crawl because another crawl is running.");
+      return null;
+    }
+    return await crawl(session);
+  } finally {
+    // Closing the session releases its advisory lock, including on failure.
+    await session.end();
+  }
+}
+
+async function crawl(session: Client) {
   console.log("Running crawlers...");
   const screenings = (await Promise.all([
     crawlSchauburg(),
@@ -305,16 +326,16 @@ export async function run() {
 
   await Promise.all(toUpdate);
 
-  const insertedScreenings = await db.screening.createManyAndReturn({
-    data: screenings.map(s => ({
-      movieId: movieIds.get(s.movieTitle)!,
-      startTime: s.startTime,
-      properties: Array.from(new Set([...s.properties, ...(extraProperties.get(s.movieTitle) ?? [])])),
-      cinemaId: s.cinemaId
-    }))
-  });
+  // Abort if the lock session disconnected while fetching the programmes.
+  await session.query("SELECT 1");
+  const insertedScreenings = await replaceScreenings(screenings.map(s => ({
+    movieId: movieIds.get(s.movieTitle)!,
+    startTime: s.startTime,
+    properties: Array.from(new Set([...s.properties, ...(extraProperties.get(s.movieTitle) ?? [])])),
+    cinemaId: s.cinemaId
+  })));
 
-  console.log("Crawlers finished.")
+  console.log("Crawlers finished.");
 
   return { screenings: insertedScreenings, movies };
 }
@@ -413,22 +434,23 @@ async function searchMovie(title: string) {
   }
 }
 
-async function deleteOldScreenings(screenings: Screening[], cinemaId: number) {
-  if (screenings.length > 0) {
-    const from = dayjs.min(screenings.map(s => dayjs(s.startTime)))!.toDate();
-    const to = dayjs.max(screenings.map(s => dayjs(s.startTime)))!.toDate();
-    console.log(`Deleting ${screenings.length} screenings from ${from.toISOString()} to ${to.toISOString()} for cinema #${cinemaId}...`);
-    // Delete existing screenings
-    await db.screening.deleteMany({
-      where: {
-        startTime: {
-          gte: from,
-          lte: to
-        },
-        cinemaId
-      }
-    });
+export async function replaceScreenings(data: Prisma.ScreeningCreateManyInput[]) {
+  const ranges = new Map<number, { gte: Date; lte: Date }>();
+  for (const { cinemaId, startTime } of data) {
+    const time = new Date(startTime);
+    const range = ranges.get(cinemaId);
+    if (!range) ranges.set(cinemaId, { gte: time, lte: time });
+    else if (time < range.gte) range.gte = time;
+    else if (time > range.lte) range.lte = time;
   }
+
+  if (!ranges.size) return [];
+  return db.$transaction(async tx => {
+    for (const [cinemaId, startTime] of ranges) {
+      await tx.screening.deleteMany({ where: { cinemaId, startTime } });
+    }
+    return tx.screening.createManyAndReturn({ data });
+  });
 }
 
 async function crawlSchauburg() {
@@ -578,8 +600,6 @@ async function crawlSchauburg() {
 
     console.log(`Found ${screenings.length} screenings in Schauburg.`);
 
-    await deleteOldScreenings(screenings, cinemaId);
-
     return screenings;
   } catch (error) {
     console.error(`Error crawling Schauburg: ${error instanceof Error ? error.message : String(error)}`);
@@ -714,8 +734,6 @@ async function crawlKinemathek() {
 
     console.log(`Found ${screenings.length} screenings in Kinemathek.`);
 
-    await deleteOldScreenings(screenings, cinemaId);
-
     return screenings;
   } catch (error) {
     console.error(`Error crawling Kinemathek: ${error instanceof Error ? error.message : String(error)}`);
@@ -845,8 +863,6 @@ async function crawlUniversum() {
     });
 
     console.log(`Found ${screenings.length} screenings in Universum.`);
-
-    await deleteOldScreenings(screenings, cinemaId);
 
     return screenings;
   } catch (error) {
@@ -1012,8 +1028,6 @@ async function crawlFilmpalast() {
     });
 
     console.log(`Found ${result.length} screenings in Filmpalast.`);
-
-    await deleteOldScreenings(result, cinemaId);
 
     return result;
   } catch (error) {

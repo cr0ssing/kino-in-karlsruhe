@@ -59,7 +59,9 @@ async function main() {
     create: c
   })));
 
-  const { screenings, movies } = await run();
+  const result = await run();
+  if (!result) return;
+  const { screenings, movies } = result;
 
   console.log(`Created ${movies.length} movies.`);
   console.log(`Created ${screenings.length} screenings.`);

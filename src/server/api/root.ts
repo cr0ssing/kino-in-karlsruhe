@@ -22,9 +22,6 @@ import { cinemaRouter } from "./routers/cinema";
 import { screeningRouter } from "./routers/screening";
 import { movieRouter } from "./routers/movie";
 import { impressRouter } from "./routers/impress";
-import { schedule } from 'node-cron';
-import { run } from "./crawler";
-import { env } from "~/env";
 
 /**
  * This is the primary router for your server.
@@ -49,12 +46,3 @@ export type AppRouter = typeof appRouter;
  *       ^? Post[]
  */
 export const createCaller = createCallerFactory(appRouter);
-
-if (env.SCHEDULING_PATTERN) {
-  console.log("Starting scheduler...");
-  schedule(env.SCHEDULING_PATTERN, () => {
-    void run();
-  });
-} else {
-  console.warn("Env variable SCHEDULING_PATTERN is not set. Not starting scheduler.");
-}
