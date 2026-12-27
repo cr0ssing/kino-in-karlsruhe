@@ -19,7 +19,7 @@
 
 import { Prisma, type Movie } from "~/../prisma/generated/prisma/client";
 import { Client } from "pg";
-import { load } from "cheerio";
+import { JSDOM } from "jsdom";
 import dayjs from "dayjs";
 import minMax from "dayjs/plugin/minMax";
 import customParseFormat from "dayjs/plugin/customParseFormat";
@@ -453,28 +453,47 @@ export async function replaceScreenings(data: Prisma.ScreeningCreateManyInput[])
   });
 }
 
-async function crawlSchauburg() {
+// Parse inert fragments only. No browsing context, scripts or subresource loading.
+async function fetchProgram(url: string, options?: RequestInit) {
+  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(30_000) });
+  if (!response.ok || !response.body) {
+    throw new Error(`Fetching ${url} failed with status: ${response.status}`);
+  }
+  const decoder = new TextDecoder();
+  let html = "";
+  let bytes = 0;
+  for await (const chunk of response.body) {
+    bytes += chunk.byteLength;
+    if (bytes > 8 * 1024 * 1024) throw new Error(`Program too large: ${url}`);
+    html += decoder.decode(chunk, { stream: true });
+  }
+  return JSDOM.fragment(html + decoder.decode());
+}
+
+function combinedText(element: Element, selector: string) {
+  return Array.from(element.querySelectorAll(selector), node => node.textContent).join("").trim();
+}
+
+function text(element: Element, selector: string) {
+  return element.querySelector(selector)?.textContent.trim() ?? "";
+}
+
+export async function crawlSchauburg() {
   try {
     const body = new FormData();
     body.set("tx_moviemanagement_movieplan[date]", dayjs().format("YYYY-MM-DD") + " - " + dayjs().add(1, "month").format("YYYY-MM-DD"));
-    const response = await fetch("https://www.schauburg.de/spielplan/filter", {
-      method: "POST",
-      body
-    });
-    const textResponse = await response.text();
-    const $ = load(textResponse);
-
-    let link = $('#load-more-events').first().attr('data-ajax-url');
-
+    const origin = "https://www.schauburg.de";
+    const program = await fetchProgram(origin + "/spielplan/filter", { method: "POST", body });
+    let link = program.querySelector("#load-more-events")?.getAttribute("data-ajax-url");
+    const seen = new Set<string>();
     while (link) {
-      const res = await fetch('https://www.schauburg.de' + link);
-      const textResponse = await res.text();
-      link = load(textResponse)('#load-more-events').first().attr('data-ajax-url');
-      $('body').append(textResponse);
-    }
-
-    if (!response.ok) {
-      throw new Error(`Fetching Schauburg failed with status: ${response.status}`);
+      if (!link.startsWith("/") || seen.has(link) || seen.size >= 49) {
+        throw new Error("Invalid Schauburg pagination");
+      }
+      seen.add(link);
+      const page = await fetchProgram(origin + link);
+      link = page.querySelector("#load-more-events")?.getAttribute("data-ajax-url");
+      program.append(page);
     }
 
     const screenings: Screening[] = [];
@@ -493,17 +512,9 @@ async function crawlSchauburg() {
     let nextYear = false;
 
     // Process each date section
-    $(".schauburg-previewelement-date").each((_, dateElement) => {
-      const $dateElement = $(dateElement);
-
-      // Skip mobile version (d-lg-none) and only process desktop version (d-lg-flex d-none)
-      if (!$dateElement.hasClass("d-lg-flex") || !$dateElement.hasClass("d-none")) {
-        return;
-      }
-
-      // Extract date parts from the date element
-      const dayNumber = $dateElement.find("span.number").text().trim();
-      const month = $dateElement.contents().last().text().trim();
+    program.querySelectorAll(".schauburg-previewelement-date.d-lg-flex.d-none").forEach(dateElement => {
+      const dayNumber = combinedText(dateElement, "span.number");
+      const month = dateElement.lastChild?.textContent?.trim();
 
       if (!dayNumber || !month) return;
 
@@ -524,18 +535,11 @@ async function crawlSchauburg() {
       }
 
       // Find the collapse section that follows this date
-      const collapseId = $dateElement.parent().next().attr("id");
-      if (!collapseId) return;
+      const collapseSection = dateElement.parentElement?.nextElementSibling;
+      if (!collapseSection?.id) return;
 
-      const collapseSection = $(`#${collapseId}`);
-
-      // Process each screening in this date section
-      collapseSection.find(".schauburg-previewelement.row").each((_, screeningElement) => {
-        const $screening = $(screeningElement);
-
-        // Extract time from desktop version (d-none d-lg-flex) time element
-        const timeElement = $screening.find(".schauburg-previewelement-time").first();
-        const timeText = timeElement.text().trim();
+      collapseSection.querySelectorAll(".schauburg-previewelement.row").forEach(screening => {
+        const timeText = text(screening, ".schauburg-previewelement-time");
         if (!timeText) return;
 
         // Parse time (format: "19.00" or "19.30")
@@ -545,20 +549,20 @@ async function crawlSchauburg() {
         if (timeParts.length !== 2 || isNaN(hours!) || isNaN(minutes!)) return;
 
         // Extract movie title
-        let movieTitle = $screening.find(".schauburg-previewelement-title").text().trim();
+        let movieTitle = combinedText(screening, ".schauburg-previewelement-title");
         if (!movieTitle) return;
 
         // Extract properties
         const properties: string[] = [];
 
         // Extract overTitelText (special events, festivals, etc.)
-        const overTitleText = $screening.find(".schauburg-previewelement-overTitelText").text().trim();
+        const overTitleText = combinedText(screening, ".schauburg-previewelement-overTitelText");
         if (overTitleText) {
           properties.push(overTitleText);
         }
 
         // Extract category information (contains language, length, FSK)
-        const categoryText = $screening.find(".schauburg-previewelement-category").text().trim();
+        const categoryText = combinedText(screening, ".schauburg-previewelement-category");
         let length: number | undefined;
 
         if (categoryText) {
@@ -665,15 +669,10 @@ function transformProperties(properties: string[]) {
   })));
 }
 
-async function crawlKinemathek() {
+export async function crawlKinemathek() {
   try {
     // Program lives on the homepage after the 2026 site relaunch (old /spielplan/ is gone)
-    const response = await fetch("https://kinemathek-karlsruhe.de/");
-    if (!response.ok) {
-      throw new Error(`Fetching Kinemathek failed with status: ${response.status}`);
-    }
-    const html = await response.text();
-    const $ = load(html);
+    const program = await fetchProgram("https://kinemathek-karlsruhe.de/");
 
     const screenings: Screening[] = [];
 
@@ -686,22 +685,23 @@ async function crawlKinemathek() {
       }
     });
 
-    $("#program article.event").each((_, eventEl) => {
-      const event = $(eventEl);
-      const dateStr = event.closest("section.day").attr("data-date");
+    program.querySelectorAll("#program article.event").forEach(event => {
+      const dateStr = event.closest("section.day")?.getAttribute("data-date");
       if (!dateStr) return;
 
-      const timeText = event.find(".time").first().text().replace(/\s+/g, "");
+      const timeText = text(event, ".time").replace(/\s+/g, "");
       const timeMatch = /^(\d{1,2})(\d{2})$/.exec(timeText);
       if (!timeMatch) return;
       const hours = parseInt(timeMatch[1]!, 10);
       const minutes = parseInt(timeMatch[2]!, 10);
 
-      const movieTitle = event.find(".t-text").first().text().trim();
+      const movieTitle = text(event, ".t-text");
       if (!movieTitle) return;
 
       // Credits look like "Susanne Kim, DE/KR 2026; 89′" (year/length optional)
-      const credits = event.find(".credits").first().clone().children().remove().end().text().replace(/\s+/g, " ").trim();
+      const credits = Array.from(event.querySelector(".credits")?.childNodes ?? [])
+        .filter(node => node.nodeType === node.TEXT_NODE)
+        .map(node => node.textContent).join("").replace(/\s+/g, " ").trim();
       const yearMatch = /\b((?:19|20)\d{2})\b/.exec(credits);
       const lengthMatch = /(\d+)\s*[′']/.exec(credits);
       const releaseYear = yearMatch ? parseInt(yearMatch[1]!, 10) : undefined;
@@ -709,12 +709,12 @@ async function crawlKinemathek() {
 
       const properties: string[] = [];
       if (
-        event.is("[data-omu]")
-        || event.find("svg[aria-label='Originalfassung mit deutschen Untertiteln']").length > 0
+        event.hasAttribute("data-omu")
+        || event.querySelector("svg[aria-label='Originalfassung mit deutschen Untertiteln']")
       ) {
         properties.push("OmU");
       }
-      const versionNote = event.find(".ut-note").attr("title");
+      const versionNote = event.querySelector(".ut-note")?.getAttribute("title");
       if (versionNote === "Originalfassung") {
         properties.push("OV");
       }
@@ -797,7 +797,7 @@ type MovieInfo = {
   releaseDate?: Date;
 };
 
-async function crawlUniversum() {
+export async function crawlUniversum() {
   try {
     // Find cinema ID for Universum
     const { id: cinemaId } = await db.cinema.findFirstOrThrow({
@@ -947,14 +947,9 @@ function getShowingProperties(showing: CineamoShowing, tagNames: Map<number, str
   return properties;
 }
 
-async function crawlFilmpalast() {
+export async function crawlFilmpalast() {
   try {
-    const response = await fetch("https://www.filmpalast.net/programm/?time=week");
-    if (!response.ok) {
-      throw new Error(`Fetching Filmpalast failed with status: ${response.status}`);
-    }
-    const html = await response.text();
-    const $ = load(html);
+    const program = await fetchProgram("https://www.filmpalast.net/programm/?time=week");
 
     // Find cinema ID for Filmpalast
     const { id: cinemaId } = await db.cinema.findFirstOrThrow({
@@ -966,7 +961,7 @@ async function crawlFilmpalast() {
       }
     });
 
-    const scriptContent = $("script#pmkino-overview-script-js-extra").text();
+    const scriptContent = program.querySelector("script#pmkino-overview-script-js-extra")?.textContent ?? "";
     // Extract JSON content between curly braces
     const jsonMatch = /\{.*\}/s.exec(scriptContent);
     if (!jsonMatch) {

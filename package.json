@@ -24,7 +24,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "license:check": "license-check-and-add check",
-    "license:add": "license-check-and-add add"
+    "license:add": "license-check-and-add add",
+    "test": "tsx --test tests/*.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -43,11 +44,11 @@
     "@trpc/react-query": "^11.37.2",
     "@trpc/server": "^11.37.2",
     "calendar-link": "^2.12.0",
-    "cheerio": "^1.2.0",
     "dayjs": "^1.11.23",
     "embla-carousel": "8.6.0",
     "embla-carousel-react": "^8.6.0",
     "geist": "^1.10.0",
+    "jsdom": "^31.3.0",
     "next": "16.5.3",
     "node-cron": "^4.6.2",
     "nuqs": "^2.10.3",
@@ -63,6 +64,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@types/eslint": "^9.6.1",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.12",
     "@types/node-cron": "^4.6.0",
     "@types/pg": "^8.23.1",
