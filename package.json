@@ -37,8 +37,8 @@
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@t3-oss/env-nextjs": "^0.13.11",
-    "@tabler/icons-react": "^3.61.0",
-    "@tanstack/react-query": "^5.108.9",
+    "@tabler/icons-react": "^3.62.0",
+    "@tanstack/react-query": "^5.108.11",
     "@trpc/client": "^11.37.2",
     "@trpc/react-query": "^11.37.2",
     "@trpc/server": "^11.37.2",
@@ -97,15 +97,15 @@
       "cross-spawn@7": "7.1.2",
       "effect@3": "3.22.6",
       "mysql2@3": "3.27.0",
-      "undici": "7.30.2",
-      "@babel/core": "7.29.13",
-      "@babel/runtime": "7.29.14",
-      "ajv": "6.15.0",
+      "undici": "7.30.5",
+      "@babel/core": "7.29.21",
+      "@babel/runtime": "7.29.20",
+      "ajv": "6.15.1",
       "brace-expansion": "2.1.8",
-      "deepmerge-ts": "8.0.2",
+      "deepmerge-ts": "8.0.3",
       "esbuild": "0.28.2",
-      "flatted": "3.4.4",
-      "js-yaml": "4.3.2",
+      "flatted": "3.6.1",
+      "js-yaml": "4.3.3",
       "minimatch@3": "3.1.5",
       "minimatch@10": "11.0.28",
       "minimatch@11": "11.0.28",
@@ -113,7 +113,7 @@
       "picomatch@2": "2.3.2",
       "picomatch@4": "4.0.7",
       "postcss": "8.5.35",
-      "sharp": "0.35.5"
+      "sharp": "0.35.6"
     }
   }
 }
