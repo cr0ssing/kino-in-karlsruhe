@@ -70,7 +70,7 @@ export function MoviePosterImage({
       sizes={isLocal ? undefined : sizes}
       loading={eager ? "eager" : "lazy"}
       decoding="async"
-      fit="contain"
+      fit="cover"
       h="100%"
       alt={title}
       onError={() => setFailed(true)}
