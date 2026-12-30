@@ -83,7 +83,7 @@
     "postcss-simple-vars": "^7.0.1",
     "prettier": "^3.10.3",
     "prettier-plugin-tailwindcss": "^0.8.1",
-    "prisma": "^7.10.1",
+    "prisma": "^8.0.1",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",
